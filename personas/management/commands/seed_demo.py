@@ -21,7 +21,9 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
-from accesos.models import AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, PuntoAcceso
+from accesos.models import (
+    AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, Invitacion, PuntoAcceso, RegistroDuracion,
+)
 from accesos.operaciones import CONTEXTO_MOVIL
 from accesos.operaciones import decidir_por_credencial
 from accesos.reglas import decidir_acceso
@@ -39,6 +41,8 @@ MINUTOS_VENTANA = 61 * 24 * 60
 # dan intentos permitidos y fuera de vigencia según la fecha.
 VENCE = datetime(2026, 10, 31, 23, 59, tzinfo=ZONA)
 EMPIEZA = datetime(2026, 11, 15, tzinfo=ZONA)
+# Invitaciones de la carga masiva: un día por caso desde el 22 de noviembre de 2026.
+INICIO_INVITACIONES = datetime(2026, 11, 22, 10, 0, tzinfo=ZONA)
 
 # Con lo de cargar_demo (6 personas, 3 terrenos, 3 viviendas y 5 puntos) quedan unos 100 por tabla.
 N_PERSONAS = 94
@@ -80,6 +84,7 @@ MODELOS = [
     ('Participaciones', ParticipacionVivienda), ('Puntos de acceso', PuntoAcceso),
     ('Trabajadores', TrabajadorTerreno), ('Autorizaciones', AutorizacionAcceso), ('Credenciales', Credencial),
     ('Intentos', IntentoAcceso), ('Dispositivos', Dispositivo), ('Operadores', OperadorTerreno),
+    ('Invitaciones', Invitacion), ('Registros duración', RegistroDuracion),
 ]
 
 
@@ -268,8 +273,73 @@ class Command(BaseCommand):
                           'resultado': resultado, 'motivo': motivo},
             )
 
+        self.invitaciones(plan, personas, puntos)
+
         if options['verbosity'] > 0:
             self.resumen()
+
+    def invitaciones(self, plan, personas, puntos):
+        """Invitaciones e intentos qr en terrenos de la carga masiva (TER-S): no tocan TER-001 a TER-003.
+
+        Se eligen, sin el generador aleatorio, los 4 primeros PROPIETARIO_ADMIN (por código de
+        terreno) con autorización activa y sin fechas en el portón de su terreno: son quienes pueden
+        invitar allí. Cada caso tiene fechas fijas de noviembre de 2026 y se crea una sola vez.
+        """
+        Estado, Motivo, Resultado = Invitacion.Estado, IntentoAcceso.Motivo, IntentoAcceso.Resultado
+        sin_limites = {'activa': True, 'valida_desde': None, 'valida_hasta': None}
+        elegidos = sorted(
+            (vivienda[0], persona) for persona, vivienda, rol in plan['participaciones']
+            if rol == ParticipacionVivienda.Rol.PROPIETARIO_ADMIN
+            and plan['autorizaciones'].get((persona, (vivienda[0], PUNTO_COMUN))) == sin_limites
+        )
+        elegidos = list(dict.fromkeys(elegidos))[:4]
+        for n, (terreno, persona) in enumerate(elegidos):
+            solicitante, porton = personas[persona], puntos[(terreno, PUNTO_COMUN)]
+            base = INICIO_INVITACIONES + timedelta(days=n)
+            usada = self.invitacion(solicitante, f'Invitado S{n + 1} usado', porton, Estado.UTILIZADA, base, 60)
+            self.intento_qr(porton, usada, base + timedelta(minutes=15), Resultado.PERMITIDO, Motivo.INVITACION_VIGENTE)
+            if n == 0:
+                vencida = self.invitacion(solicitante, 'Invitado S1 atrasado', porton, Estado.VIGENTE, base, 30)
+                self.intento_qr(porton, vencida, base + timedelta(minutes=45), Resultado.DENEGADO,
+                                Motivo.INVITACION_VENCIDA)
+                self.invitacion(solicitante, 'Invitado S1 por llegar', porton, Estado.VIGENTE, None, 1440)
+            elif n == 1:
+                revocada = self.invitacion(solicitante, 'Invitado S2 revocado', porton, Estado.REVOCADA, base, 60)
+                self.intento_qr(porton, revocada, base + timedelta(minutes=20), Resultado.DENEGADO,
+                                Motivo.INVITACION_REVOCADA)
+            elif n == 2:
+                self.intento_qr(porton, usada, base + timedelta(minutes=30), Resultado.DENEGADO,
+                                Motivo.INVITACION_UTILIZADA)
+            else:
+                # El invitado fue al portón de otro terreno de la carga masiva, y alguien probó un código inventado.
+                otro = puntos[(elegidos[0][0], PUNTO_COMUN)]
+                self.intento_qr(otro, usada, base + timedelta(minutes=5), Resultado.DENEGADO, Motivo.ACCESO_INCORRECTO)
+                self.intento_qr(porton, None, base + timedelta(minutes=40), Resultado.DENEGADO,
+                                Motivo.CODIGO_DESCONOCIDO)
+
+    def invitacion(self, solicitante, nombre, punto, estado, emitida, minutos):
+        existente = Invitacion.objects.filter(solicitante=solicitante, nombre_invitado=nombre, punto_acceso=punto).first()
+        if existente:
+            return existente  # Conserva su código y sus fechas.
+        invitacion = Invitacion(solicitante=solicitante, nombre_invitado=nombre, punto_acceso=punto, estado=estado,
+                                emitida_en=emitida or timezone.now(), duracion_minutos=minutos)
+        invitacion.calcular_vencimiento()
+        if estado == Invitacion.Estado.UTILIZADA:
+            invitacion.utilizada_en = invitacion.emitida_en + timedelta(minutes=15)
+        elif estado == Invitacion.Estado.REVOCADA:
+            invitacion.revocada_en = invitacion.emitida_en + timedelta(minutes=10)
+        invitacion.save()
+        return invitacion
+
+    def intento_qr(self, punto, invitacion, fecha_hora, resultado, motivo):
+        """Intento por qr con fecha fija: sin persona, con la invitación y su solicitante; nunca el código."""
+        IntentoAcceso.objects.update_or_create(
+            punto_acceso=punto, fecha_hora=fecha_hora, medio=IntentoAcceso.Medio.QR, defaults={
+                'persona': None, 'resultado': resultado, 'motivo': motivo, 'invitacion': invitacion,
+                'invitado_nombre': invitacion.nombre_invitado if invitacion else None,
+                'solicitante': invitacion.solicitante if invitacion else None,
+            },
+        )
 
     def resumen(self):
         self.stdout.write('')
@@ -305,4 +375,16 @@ class Command(BaseCommand):
             f'Historial: Ana ve {IntentoAcceso.objects.filter(punto_acceso__terreno__administrador=ana).count()} '
             f'intentos de sus terrenos; Diego tiene {persona("diego").intentos.count()} intentos propios.'
         )
+        self.stdout.write('Invitaciones QR (los códigos no se imprimen: los ven el solicitante y el administrador en la API):')
+        diego_p = persona('diego')
+        for inv in Invitacion.objects.filter(solicitante=diego_p).order_by('id'):
+            self.stdout.write(f'  Diego invita a {inv.nombre_invitado} en {inv.punto_acceso.nombre} (TER-001): '
+                              f'{inv.estado_efectivo(ahora)}, {inv.duracion_minutos} min')
+        self.stdout.write('  Diego (PROPIETARIO_ADMIN de Casa 1, autorizado en Porton principal) puede invitar ahí; '
+                          'Sofia, Tomas y Olga no pueden invitar (403). Ana administra TER-001 y ajusta duraciones '
+                          f'(predeterminado actual: {principal.terreno.duracion_invitacion_minutos} min).')
+        qr = IntentoAcceso.objects.filter(medio=IntentoAcceso.Medio.QR)
+        self.stdout.write(f'  Carga masiva: {Invitacion.objects.exclude(solicitante=diego_p).count()} invitaciones y '
+                          f'{qr.count()} intentos qr en terrenos TER-S ('
+                          + ', '.join(sorted(set(qr.values_list('motivo', flat=True)))) + ').')
         self.stdout.write(self.style.SUCCESS('Semillas listas. Repetir seed_demo no cambia los conteos.'))

@@ -4,7 +4,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from accesos.models import AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, PuntoAcceso
+from django.utils import timezone
+from accesos.models import AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, Invitacion, PuntoAcceso
 from accesos.operaciones import CONTEXTO_MOVIL
 from accesos.reglas import decidir_acceso
 from personas.models import Persona
@@ -25,6 +26,16 @@ DISPOSITIVOS = [
 ]
 # Tarjeta anterior de Diego, bloqueada: Diego tiene autorización, así que el rechazo es por la credencial.
 UID_BLOQUEADA = 'RFID-9002'
+# Invitaciones de Diego en el Porton principal de TER-001, una por estado. No tienen intentos, así
+# el historial de TER-001 (Ana 46) y el de Diego (31) no cambian. Los códigos son aleatorios, se
+# generan solo al crear la invitación y nunca se imprimen.
+ZONA_DEMO = ZoneInfo('America/Santiago')
+INVITACIONES_DIEGO = [
+    # (nombre del invitado, estado, emitida_en o None = ahora, duración en minutos)
+    ('Marta Diaz', Invitacion.Estado.VIGENTE, None, 1440),
+    ('Jorge Vera', Invitacion.Estado.VIGENTE, datetime(2026, 11, 20, 18, 0, tzinfo=ZONA_DEMO), 30),  # Vencida.
+    ('Luis Pinto', Invitacion.Estado.REVOCADA, datetime(2026, 11, 21, 9, 0, tzinfo=ZONA_DEMO), 60),
+]
 
 
 def clave_demo_dispositivo(sufijo):
@@ -140,6 +151,7 @@ class Command(BaseCommand):
 
         claves_nuevas = self.dispositivos(puntos)
         OperadorTerreno.objects.update_or_create(persona=olga, terreno=terrenos['TER-001'], defaults={'activo': True})
+        self.invitaciones_diego(diego, puntos['Porton principal'])
 
         TrabajadorTerreno.objects.update_or_create(
             persona=tomas, terreno=terrenos['TER-001'], defaults={'funcion': 'Conserje', 'activo': True},
@@ -182,6 +194,23 @@ class Command(BaseCommand):
             f'Personas: Ana id={ana.pk}, Diego id={diego.pk}, Sofia id={sofia.pk}, Tomas id={tomas.pk}, '
             f'Olga id={olga.pk} (operadora de TER-001).'
         ))
+
+    def invitaciones_diego(self, diego, punto):
+        """Una invitación vigente (24 horas desde que se crea), una vencida y una revocada, sin duplicarlas.
+
+        Si ya existen se conservan tal cual (con su código): la vigente vence 24 horas después
+        de la primera ejecución; flush + seed_demo la vuelve a crear.
+        """
+        for nombre, estado, emitida, minutos in INVITACIONES_DIEGO:
+            if Invitacion.objects.filter(solicitante=diego, nombre_invitado=nombre, punto_acceso=punto).exists():
+                continue
+            invitacion = Invitacion(solicitante=diego, nombre_invitado=nombre, punto_acceso=punto, estado=estado,
+                                    emitida_en=emitida or timezone.now(), duracion_minutos=minutos)
+            invitacion.calcular_vencimiento()
+            if estado == Invitacion.Estado.REVOCADA:
+                invitacion.revocada_en = invitacion.emitida_en + timedelta(minutes=10)
+                invitacion.revocada_por = diego.usuario
+            invitacion.save()
 
     def dispositivos(self, puntos):
         """Un lector en Porton principal y otro en Puerta peatonal (TER-001), sin duplicarlos.
