@@ -99,6 +99,10 @@ else:
     DATABASES = {'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # Las pruebas usan un archivo y no la BD en memoria: con varios hilos, SQLite en memoria
+        # compartida responde "table is locked" sin esperar, mientras que un archivo espera el
+        # bloqueo igual que el servidor real (prueba de canje concurrente). Se borra al terminar.
+        'TEST': {'NAME': BASE_DIR / 'db_pruebas.sqlite3'},
     }}
 
 LANGUAGE_CODE = 'es-cl'
