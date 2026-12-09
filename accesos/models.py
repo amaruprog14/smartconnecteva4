@@ -3,7 +3,8 @@ import hmac
 import secrets
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinLengthValidator, RegexValidator
+from datetime import timedelta
+from django.core.validators import MaxValueValidator, MinLengthValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -118,6 +119,13 @@ class IntentoAcceso(models.Model):
         ACCESO_INACTIVO = 'ACCESO_INACTIVO', 'Acceso inactivo'
         CREDENCIAL_DESCONOCIDA = 'CREDENCIAL_DESCONOCIDA', 'Credencial desconocida'
         CREDENCIAL_INACTIVA = 'CREDENCIAL_INACTIVA', 'Credencial bloqueada o revocada'
+        # Medio qr (invitaciones).
+        INVITACION_VIGENTE = 'INVITACION_VIGENTE', 'Invitación vigente'
+        CODIGO_DESCONOCIDO = 'CODIGO_DESCONOCIDO', 'Código de invitación desconocido'
+        ACCESO_INCORRECTO = 'ACCESO_INCORRECTO', 'La invitación es para otro acceso'
+        INVITACION_VENCIDA = 'INVITACION_VENCIDA', 'Invitación vencida'
+        INVITACION_REVOCADA = 'INVITACION_REVOCADA', 'Invitación revocada'
+        INVITACION_UTILIZADA = 'INVITACION_UTILIZADA', 'Invitación ya utilizada'
 
     # PROTECT en ambos lados: borrar la persona o el punto no puede borrar el historial.
     # null queda para un uid desconocido (CREDENCIAL_DESCONOCIDA).
@@ -138,6 +146,15 @@ class IntentoAcceso(models.Model):
     uid_recibido = models.CharField(max_length=64, null=True, blank=True)
     estado_dispositivo = models.CharField(max_length=40, null=True, blank=True)
     contexto_proximidad = models.CharField(max_length=100, null=True, blank=True)
+    # Por qr: la invitación (null si el código es desconocido), el nombre del invitado y quién lo invitó.
+    # El código del QR nunca se guarda en el historial.
+    invitacion = models.ForeignKey(
+        'Invitacion', on_delete=models.PROTECT, null=True, blank=True, related_name='intentos',
+    )
+    invitado_nombre = models.CharField(max_length=100, null=True, blank=True)
+    solicitante = models.ForeignKey(
+        'personas.Persona', on_delete=models.PROTECT, null=True, blank=True, related_name='intentos_de_invitados',
+    )
 
     class Meta:
         ordering = ['-fecha_hora', '-id']
@@ -203,3 +220,88 @@ class Dispositivo(models.Model):
 
     def __str__(self):
         return f'{self.nombre} ({self.punto_acceso})'
+
+
+def generar_codigo_invitacion():
+    """Código aleatorio del QR: 32 bytes de secrets, en base64 url (43 caracteres)."""
+    return secrets.token_urlsafe(32)
+
+
+DURACION_VALIDADORES = [MinValueValidator(1), MaxValueValidator(1440)]
+
+
+class Invitacion(models.Model):
+    """Invitación de un solo uso para entrar por un punto de acceso con un código QR.
+
+    vence_en = emitida_en + duracion_minutos. El estado guardado es VIGENTE, UTILIZADA o
+    REVOCADA; VENCIDA no se guarda: es el estado efectivo de una VIGENTE cuyo vence_en ya pasó.
+    El código es un secreto: no se edita por la API, no se imprime y no va al historial.
+    """
+
+    class Estado(models.TextChoices):
+        VIGENTE = 'VIGENTE', 'Vigente'
+        UTILIZADA = 'UTILIZADA', 'Utilizada'
+        REVOCADA = 'REVOCADA', 'Revocada'
+
+    VENCIDA = 'VENCIDA'  # Solo estado efectivo, nunca guardado.
+
+    solicitante = models.ForeignKey('personas.Persona', on_delete=models.PROTECT, related_name='invitaciones')
+    nombre_invitado = models.CharField(max_length=100, validators=[MinLengthValidator(3)])
+    punto_acceso = models.ForeignKey(PuntoAcceso, on_delete=models.PROTECT, related_name='invitaciones')
+    codigo = models.CharField(max_length=64, unique=True, editable=False, default=generar_codigo_invitacion)
+    emitida_en = models.DateTimeField(default=timezone.now)
+    duracion_minutos = models.PositiveSmallIntegerField(validators=DURACION_VALIDADORES)
+    vence_en = models.DateTimeField()
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.VIGENTE)
+    utilizada_en = models.DateTimeField(null=True, blank=True)
+    revocada_en = models.DateTimeField(null=True, blank=True)
+    revocada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+',
+    )
+
+    class Meta:
+        ordering = ['-emitida_en', '-id']
+        verbose_name = 'invitación'
+        verbose_name_plural = 'invitaciones'
+        indexes = [models.Index(fields=['estado', 'vence_en'], name='invitacion_estado_vence_idx')]
+
+    def calcular_vencimiento(self):
+        self.vence_en = self.emitida_en + timedelta(minutes=self.duracion_minutos)
+
+    def save(self, *args, **kwargs):
+        if self.vence_en is None:
+            self.calcular_vencimiento()
+        super().save(*args, **kwargs)
+
+    def estado_efectivo(self, ahora=None):
+        """VIGENTE, UTILIZADA, REVOCADA o VENCIDA (una VIGENTE cuyo vence_en ya pasó)."""
+        ahora = ahora or timezone.now()
+        if self.estado == self.Estado.VIGENTE and self.vence_en <= ahora:
+            return self.VENCIDA
+        return self.estado
+
+    def __str__(self):
+        return f'{self.nombre_invitado} por {self.solicitante} en {self.punto_acceso}'
+
+
+class RegistroDuracion(models.Model):
+    """Auditoría de cada cambio de duración: el predeterminado de un terreno (invitacion null) o una invitación."""
+
+    # PROTECT: la auditoría no se pierde al borrar el terreno, la invitación o la cuenta.
+    terreno = models.ForeignKey('terrenos.Terreno', on_delete=models.PROTECT, related_name='registros_duracion')
+    invitacion = models.ForeignKey(
+        Invitacion, on_delete=models.PROTECT, null=True, blank=True, related_name='registros_duracion',
+    )
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    valor_anterior = models.PositiveSmallIntegerField()
+    valor_nuevo = models.PositiveSmallIntegerField()
+    fecha = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-fecha', '-id']
+        verbose_name = 'registro de duración'
+        verbose_name_plural = 'registros de duración'
+
+    def __str__(self):
+        objetivo = f'invitación {self.invitacion_id}' if self.invitacion_id else 'predeterminado'
+        return f'{self.terreno}: {objetivo} {self.valor_anterior} -> {self.valor_nuevo} min'

@@ -1,7 +1,14 @@
 from django.contrib import admin
 from .models import OperadorTerreno, Terreno, TrabajadorTerreno
 
-admin.site.register(Terreno)
+
+
+@admin.register(Terreno)
+class TerrenoAdmin(admin.ModelAdmin):
+    list_display = ['codigo', 'nombre', 'administrador', 'duracion_invitacion_minutos']
+    search_fields = ['codigo', 'nombre']
+    # Se cambia con PATCH /api/terrenos/{id}/duracion-invitaciones/, que deja un RegistroDuracion.
+    readonly_fields = ['duracion_invitacion_minutos']
 
 
 @admin.register(TrabajadorTerreno)

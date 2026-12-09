@@ -1,4 +1,4 @@
-from django.core.validators import MinLengthValidator
+from django.core.validators import MaxValueValidator, MinLengthValidator, MinValueValidator
 from django.db import models
 
 class Terreno(models.Model):
@@ -9,6 +9,11 @@ class Terreno(models.Model):
         'personas.Persona',
         on_delete=models.PROTECT,
         related_name='terrenos_administrados',
+    )
+    # Duración predeterminada de las invitaciones QR nuevas (1 minuto a 24 horas). Solo se cambia con
+    # PATCH /api/terrenos/{id}/duracion-invitaciones/, que deja un RegistroDuracion.
+    duracion_invitacion_minutos = models.PositiveSmallIntegerField(
+        default=30, validators=[MinValueValidator(1), MaxValueValidator(1440)],
     )
 
     class Meta:
