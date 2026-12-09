@@ -1,4 +1,6 @@
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 from config.filtros import entero_param, texto_param
@@ -16,8 +18,8 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     campos_orden = {'nombre': 'nombre', 'codigo': 'codigo', 'id': 'id'}
     orden_predeterminado = 'nombre'
     mensaje_protegido = (
-        'Este terreno tiene viviendas, puntos de acceso, trabajadores u operadores. Elimínalos antes de '
-        'eliminar el terreno.'
+        'Este terreno tiene viviendas, puntos de acceso, trabajadores, operadores o registros de duración. '
+        'Elimínalos antes de eliminar el terreno.'
     )
 
     def get_queryset(self):
@@ -49,6 +51,22 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
                 and nuevo.pk != serializer.instance.administrador_id):
             raise PermissionDenied('Solo el personal (staff) puede cambiar el administrador de un terreno.')
         serializer.save()
+
+    @action(detail=True, methods=['patch'], url_path='duracion-invitaciones')
+    def duracion_invitaciones(self, request, pk=None):
+        """PATCH {"duracion_minutos": 45}: duración de las invitaciones NUEVAS de este terreno.
+
+        Solo el administrador del terreno o el staff (TerrenoPermission: 403 a los demás). Las
+        invitaciones ya emitidas no cambian. Deja un RegistroDuracion con el valor anterior y el nuevo.
+        """
+        from accesos.invitaciones import cambiar_duracion_terreno
+        from accesos.serializers import RegistroDuracionSerializer
+        terreno = self.get_object()
+        registro = cambiar_duracion_terreno(terreno, request.user, request.data)
+        return Response({
+            **self.get_serializer(terreno).data,
+            'registro': RegistroDuracionSerializer(registro).data if registro else None,
+        })
 
 
 class TrabajadorTerrenoViewSet(ReadOnlyModelViewSet):

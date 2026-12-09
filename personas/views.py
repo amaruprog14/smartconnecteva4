@@ -2,7 +2,7 @@ from django.db.models import Exists, OuterRef, Q
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
-from accesos.models import Credencial, IntentoAcceso
+from accesos.models import Credencial, IntentoAcceso, Invitacion
 from config.filtros import booleano_param, texto_param
 from config.mixins import Conflicto, EliminacionProtegidaMixin, protegido_por
 from config.permissions import PersonaPermission, filtrar_personas
@@ -48,6 +48,8 @@ class PersonaViewSet(EliminacionProtegidaMixin, ModelViewSet):
         if protegido_por(error, IntentoAcceso):
             return ('Esta persona tiene intentos de acceso en el historial, que no se borran. '
                     'No se puede eliminar.')
+        if protegido_por(error, Invitacion):
+            return 'Esta persona emitió invitaciones, que se conservan con el historial. No se puede eliminar.'
         if protegido_por(error, Credencial):
             return ('Esta persona tiene credenciales registradas. Elimínalas o reasígnalas antes de '
                     'eliminar a la persona.')

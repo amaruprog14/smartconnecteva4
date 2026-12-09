@@ -6,8 +6,10 @@ class TerrenoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Terreno
-        fields = ['id', 'codigo', 'nombre', 'direccion', 'administrador', 'administrador_nombre']
-        read_only_fields = ['id', 'administrador_nombre']
+        fields = ['id', 'codigo', 'nombre', 'direccion', 'administrador', 'administrador_nombre',
+                  'duracion_invitacion_minutos']
+        # La duración se cambia con PATCH /api/terrenos/{id}/duracion-invitaciones/, que la audita.
+        read_only_fields = ['id', 'administrador_nombre', 'duracion_invitacion_minutos']
 
 
 class TrabajadorTerrenoSerializer(serializers.ModelSerializer):
