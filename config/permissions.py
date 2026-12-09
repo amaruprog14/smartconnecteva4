@@ -126,7 +126,7 @@ def filtrar_puntos_acceso(queryset, user):
 
 
 def filtrar_intentos(queryset, user):
-    """Historial visible: los propios intentos y los de los terrenos que administra u opera.
+    """Historial visible: los propios, los de sus invitados y los de los terrenos que administra u opera.
 
     Ser PROPIETARIO_ADMIN de una vivienda no da acceso al historial de otras
     personas: solo administrar u operar el terreno lo da.
@@ -139,6 +139,8 @@ def filtrar_intentos(queryset, user):
     return queryset.filter(
         Q(persona=persona) | Q(punto_acceso__terreno__administrador=persona)
         | Q(punto_acceso__terreno__in=terrenos_operados(persona))
+        # Quien invitó ve los intentos de sus invitaciones (el invitado no tiene cuenta).
+        | Q(solicitante=persona)
     )
 
 
@@ -170,6 +172,26 @@ def filtrar_credenciales(queryset, user):
     if persona is None:
         return queryset.none()
     return queryset.filter(persona=persona)
+
+
+def filtrar_invitaciones(queryset, user):
+    """Staff: todas. Persona: las que pidió y las de los terrenos que administra."""
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(Q(solicitante=persona) | Q(punto_acceso__terreno__administrador=persona))
+
+
+def filtrar_registros_duracion(queryset, user):
+    """Staff: todos. Persona: los de los terrenos que administra."""
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(terreno__administrador=persona)
 
 
 def exigir_administracion_terreno(user, terreno):
@@ -368,6 +390,8 @@ class IntentoAccesoPermission(BasePermission):
             return True
         if opera(persona, intento.punto_acceso.terreno_id):
             return True
+        if persona is not None and intento.solicitante_id == persona.pk:
+            return True
         self.message = 'Este intento de acceso está fuera de tu alcance.'
         return False
 
@@ -398,3 +422,29 @@ class AutorizacionAccesoPermission(AlcanceLecturaPermission):
 
 class CredencialPermission(AlcanceLecturaPermission):
     filtro = filtrar_credenciales
+
+
+# ---------------------------------------------------------------- invitaciones QR
+
+class InvitacionPermission(BasePermission):
+    """Detalle y acciones de una invitación (el listado usa filtrar_invitaciones).
+
+    - Ver (retrieve): staff, el solicitante o el administrador del terreno del punto.
+    - Descargar el QR y revocar: solo el solicitante o el administrador del terreno, que son
+      quienes pueden ver el código.
+    - Cambiar la duración: solo el administrador del terreno.
+    Fuera de eso, 403: conocer el id no da acceso. Crear lo decide accesos.invitaciones.
+    """
+
+    def has_object_permission(self, request, view, invitacion):
+        persona = persona_de(request.user)
+        es_admin = persona is not None and invitacion.punto_acceso.terreno.administrador_id == persona.pk
+        es_solicitante = persona is not None and invitacion.solicitante_id == persona.pk
+        if view.action == 'duracion':
+            self.message = 'Solo el administrador del terreno puede cambiar la duración de una invitación.'
+            return es_admin
+        if view.action in ('qr', 'revocar'):
+            self.message = 'Solo quien pidió la invitación o el administrador del terreno puede hacer esto.'
+            return es_admin or es_solicitante
+        self.message = 'Esta invitación está fuera de tu alcance.'
+        return request.user.is_staff or es_admin or es_solicitante

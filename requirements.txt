@@ -1,6 +1,8 @@
 Django>=5.2,<5.3
 djangorestframework>=3.16,<3.17
 djangorestframework-simplejwt>=5.5,<5.6
+# Imagen PNG del QR de las invitaciones (incluye Pillow).
+qrcode[pil]>=8.0,<9
 # Configuración por variables de entorno (.env) y despliegue.
 python-dotenv>=1.1,<2
 dj-database-url>=3.0,<4

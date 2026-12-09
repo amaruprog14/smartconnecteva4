@@ -21,15 +21,18 @@ CAMPOS_DEL_SERVIDOR = (
 )
 
 
-def validar_campos(datos, permitidos, ejemplo):
-    """400 si el body no es un objeto JSON o trae campos distintos de `permitidos`."""
+def validar_campos(datos, permitidos, ejemplo, calculados_por_el_servidor=CAMPOS_DEL_SERVIDOR):
+    """400 si el body no es un objeto JSON o trae campos distintos de `permitidos`.
+
+    Si alguno de esos campos lo calcula el servidor (calculados_por_el_servidor), el mensaje lo dice.
+    """
     if not isinstance(datos, dict):
         raise ValidationError({'detail': f'El body debe ser un objeto JSON, por ejemplo {ejemplo}.'})
     extra = [campo for campo in datos if campo not in permitidos]
     if not extra:
         return
-    calculados = [campo for campo in extra if campo in CAMPOS_DEL_SERVIDOR]
-    otros = [campo for campo in extra if campo not in CAMPOS_DEL_SERVIDOR]
+    calculados = [campo for campo in extra if campo in calculados_por_el_servidor]
+    otros = [campo for campo in extra if campo not in calculados_por_el_servidor]
     partes = []
     if calculados:
         partes.append(f'Estos campos los calcula el servidor: {", ".join(calculados)}.')
