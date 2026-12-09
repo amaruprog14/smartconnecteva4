@@ -3,12 +3,13 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db.models import Q
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
-from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, Invitacion, PuntoAcceso, RegistroDuracion
 from accesos.historial import ZONA_HISTORIAL
 from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids, resultados
@@ -69,8 +70,10 @@ class ColeccionApidogTests(APITestCase):
         Usa seed_demo, igual que la demo en Apidog: la carpeta 13 necesita más de 10 personas y puntos
         para tener página 2. seed_demo incluye los escenarios de cargar_demo.
         """
+        cache.clear()  # El throttle del canje QR (10/min) guarda su historial en la caché.
         call_command('seed_demo', verbosity=0)
         inicial = conteos()
+        invitaciones_iniciales = Invitacion.objects.count()
         intentos_iniciales = IntentoAcceso.objects.count()
         coleccion = json.loads(COLECCION.read_text(encoding='utf-8'))
         variables = {v['key']: v['value'] for v in coleccion['variable']}
@@ -103,7 +106,12 @@ class ColeccionApidogTests(APITestCase):
                 url, json.loads(raw) if raw else None, format='json', **extra,
             )
             self.assertEqual(response.status_code, esperado, (item['name'], getattr(response, 'data', None)))
-            datos = response.data if hasattr(response, 'data') else response.json()
+            if hasattr(response, 'data'):
+                datos = response.data
+            elif 'json' in response.get('Content-Type', ''):
+                datos = response.json()
+            else:
+                datos = {}  # Por ejemplo, el PNG del QR.
             # El historial nunca disminuye, y un rechazo no lo modifica.
             self.assertGreaterEqual(IntentoAcceso.objects.count(), intentos_antes, item['name'])
             if esperado >= 400:
@@ -119,12 +127,18 @@ class ColeccionApidogTests(APITestCase):
                     self.assertEqual(extraer(datos, ruta), json.loads(valor), (item['name'], ruta))
             self.comprobar(item['name'].split(' - ')[0], datos, variables)
 
-        self.assertEqual(total, 149)
-        # La colección limpia lo que crea: quedan exactamente los datos de seed_demo. Solo el historial
-        # crece: 5 intentos por móvil (carpeta 9: 4 en la ruta oficial y 1 en el alias) y 5 por UID (carpeta 15).
+        self.assertEqual(total, 185)
+        # La colección limpia lo que crea: quedan exactamente los datos de seed_demo. Solo crecen el historial
+        # y las invitaciones. Intentos: 5 por móvil (carpeta 9: 4 en la ruta oficial y 1 en el alias), 5 por UID
+        # (carpeta 15), 6 de las pruebas obligatorias (carpeta 17) y 5 canjes QR (carpeta 18).
         self.assertEqual(conteos(), inicial)
-        self.assertEqual(IntentoAcceso.objects.count(), intentos_iniciales + 10)
-        self.assertEqual(IntentoAcceso.objects.filter(medio='uid').count(), 5)
+        self.assertEqual(IntentoAcceso.objects.count(), intentos_iniciales + 21)
+        self.assertEqual(IntentoAcceso.objects.filter(medio='uid').count(), 7)
+        self.assertEqual(Invitacion.objects.count(), invitaciones_iniciales + 3)
+        # El predeterminado de TER-001 vuelve a 30, y ningún código quedó en el historial.
+        self.assertEqual(Terreno.objects.get(codigo='TER-001').duracion_invitacion_minutos, 30)
+        historial = str(list(IntentoAcceso.objects.values_list()))
+        self.assertFalse([c for c in Invitacion.objects.values_list('codigo', flat=True) if c in historial])
         self.assertFalse(Persona.objects.filter(codigo='PER-PRUEBA').exists())
 
     def test_colecciones_sin_credenciales(self):
@@ -139,7 +153,8 @@ class ColeccionApidogTests(APITestCase):
             for nombre in ('usuario', 'clave_demo', 'clave_dispositivo'):
                 self.assertEqual(variables[nombre], '', (ruta.name, nombre))
             for nombre, valor in variables.items():
-                if nombre.startswith(('access', 'refresh')):
+                # Tokens, códigos QR e ids de invitaciones se llenan al ejecutar: en el archivo van vacíos.
+                if nombre.startswith(('access', 'refresh', 'codigo', 'invitacion')):
                     self.assertEqual(valor, '', (ruta.name, nombre))
             for item in peticiones(coleccion['item']):
                 raw = item['request'].get('body', {}).get('raw', '')
@@ -332,6 +347,23 @@ class ColeccionApidogTests(APITestCase):
             ).distinct()
             self.assertEqual(datos['count'], vinculadas.count())
             self.assertIn('PER-007', [p['codigo'] for p in lista])
+        elif numero in ('155', '171'):
+            # PERMITIDO por QR: la invitación quedó UTILIZADA y el intento no tiene persona, sí invitado y solicitante.
+            intento = IntentoAcceso.objects.get(pk=datos['intento_id'])
+            self.assertEqual((intento.medio, intento.persona, intento.invitacion.estado, intento.solicitante.codigo),
+                             ('qr', None, 'UTILIZADA', 'PER-002'))
+        elif numero == '161':
+            registro = RegistroDuracion.objects.get(pk=datos['registro']['id'])
+            self.assertEqual((registro.usuario.username, registro.invitacion, registro.valor_anterior, registro.valor_nuevo),
+                             ('ana', None, 30, 45))
+        elif numero == '164':
+            invitacion = Invitacion.objects.get(pk=v['invitacion_id'])
+            self.assertEqual((invitacion.codigo, invitacion.duracion_minutos), (v['codigo_qr'], 60))
+            self.assertEqual(invitacion.vence_en, invitacion.emitida_en + timedelta(minutes=60))
+        elif numero == '170':
+            self.assertEqual(Invitacion.objects.get(pk=v['invitacion_id']).estado, 'VIGENTE')  # No se consumió.
+        elif numero == '183':
+            self.assertGreaterEqual(datos['count'], 4)
         elif numero in ('147', '148', '149'):
             self.assertTrue(OperadorTerreno.objects.filter(persona__usuario__username='olga', activo=True).exists())
             self.assertEqual(Terreno.objects.get(codigo='TER-001').nombre, 'Conjunto Los Aromos')

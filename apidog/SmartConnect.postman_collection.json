@@ -2,7 +2,7 @@
   "info": {
     "name": "SmartConnect - Clase 4 - JWT, maestros, participaciones e intentos de acceso",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y seed_demo. Antes de ejecutar, completar las variables usuario (cuenta staff), clave_demo (clave de las cuentas de demo) y clave_dispositivo (clave del Lector Porton principal), ver README.md; la colección no guarda credenciales. Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md."
+    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y seed_demo. Antes de ejecutar, completar las variables usuario (cuenta staff), clave_demo (clave de las cuentas de demo) y clave_dispositivo (clave del Lector Porton principal), ver README.md; la colección no guarda credenciales. Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md. Las variables de invitaciones (invitacion_id, codigo_qr y similares) vienen vacías: se llenan con la respuesta de crear. El canje QR es público y está limitado a CANJE_QR_THROTTLE (10/min): las carpetas 17 y 18 hacen 9 canjes."
   },
   "variable": [
     {
@@ -115,6 +115,38 @@
     },
     {
       "key": "vivienda_olga_id",
+      "value": ""
+    },
+    {
+      "key": "terreno_ter001_id",
+      "value": ""
+    },
+    {
+      "key": "invitacion_id",
+      "value": ""
+    },
+    {
+      "key": "codigo_qr",
+      "value": ""
+    },
+    {
+      "key": "invitacion2_id",
+      "value": ""
+    },
+    {
+      "key": "codigo_qr2",
+      "value": ""
+    },
+    {
+      "key": "codigo_qr_obligatoria",
+      "value": ""
+    },
+    {
+      "key": "codigo_qr_vencida",
+      "value": ""
+    },
+    {
+      "key": "invitacion_ana_id",
       "value": ""
     }
   ],
@@ -5395,6 +5427,1409 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "17. Pruebas obligatorias de acceso",
+      "description": "Las 6 pruebas de la pauta: UID, móvil y QR, cada uno permitido y denegado. Requiere las carpetas 1, 9 y la variable clave_dispositivo.",
+      "item": [
+        {
+          "name": "150 - UID permitido: Diego (RFID-0002)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Dispositivo-Clave",
+                "value": "{{clave_dispositivo}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/uid/",
+            "description": "Estado esperado: 201. Prueba obligatoria 1. El Lector Porton principal envía la tarjeta activa de Diego.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uid\": \"RFID-0002\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"medio = uid\", function () { pm.expect(pm.response.json().medio).to.eql(\"uid\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "151 - UID denegado: tarjeta bloqueada (RFID-9002)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Dispositivo-Clave",
+                "value": "{{clave_dispositivo}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/uid/",
+            "description": "Estado esperado: 201. Prueba obligatoria 2. La tarjeta anterior de Diego está BLOQUEADA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uid\": \"RFID-9002\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = CREDENCIAL_INACTIVA\", function () { pm.expect(pm.response.json().motivo).to.eql(\"CREDENCIAL_INACTIVA\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "152 - Movil permitido: Diego en Porton principal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/movil/",
+            "description": "Estado esperado: 201. Prueba obligatoria 3. Diego tiene autorización vigente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"medio = movil\", function () { pm.expect(pm.response.json().medio).to.eql(\"movil\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "153 - Movil denegado: Diego en Puerta peatonal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/movil/",
+            "description": "Estado esperado: 201. Prueba obligatoria 4. Diego no tiene autorización en ese punto.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_peatonal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = SIN_AUTORIZACION\", function () { pm.expect(pm.response.json().motivo).to.eql(\"SIN_AUTORIZACION\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "154 - Diego crea una invitacion para la prueba QR (guardar codigo_qr_obligatoria)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/",
+            "description": "Estado esperado: 201. Prepara la prueba obligatoria 5: el código se guarda en una variable desde la respuesta.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Visita Obligatoria\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"codigo_qr_obligatoria\", pm.response.json().codigo_qr);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "155 - QR permitido: canje de la invitacion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. Prueba obligatoria 5. Público (sin JWT): la invitación vigente se consume.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr_obligatoria}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"motivo = INVITACION_VIGENTE\", function () { pm.expect(pm.response.json().motivo).to.eql(\"INVITACION_VIGENTE\"); });",
+                  "pm.test(\"persona.tipo = invitado\", function () { pm.expect(pm.response.json().persona.tipo).to.eql(\"invitado\"); });",
+                  "pm.test(\"invitacion_estado = UTILIZADA\", function () { pm.expect(pm.response.json().invitacion_estado).to.eql(\"UTILIZADA\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "156 - QR denegado: el mismo codigo otra vez",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. Prueba obligatoria 6. Una invitación sirve una sola vez: la respuesta no trae datos personales.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr_obligatoria}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = INVITACION_UTILIZADA\", function () { pm.expect(pm.response.json().motivo).to.eql(\"INVITACION_UTILIZADA\"); });",
+                  "pm.test(\"Sin datos personales\", function () { pm.expect(pm.response.json()).to.not.have.property(\"persona\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "18. Invitaciones QR",
+      "description": "Creación con la duración del terreno, cambio del predeterminado, ajuste de una vigente con auditoría, rechazos, QR en PNG y canje público: acceso distinto, permitido, reutilizado, revocado y vencido.",
+      "item": [
+        {
+          "name": "157 - Ana busca TER-001 (guardar terreno_ter001_id)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/terrenos/?codigo=TER-001",
+            "description": "Estado esperado: 200. Su duración predeterminada de invitaciones es 30 minutos."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"results[0].duracion_invitacion_minutos = 30\", function () { pm.expect(pm.response.json().results[0].duracion_invitacion_minutos).to.eql(30); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"terreno_ter001_id\", pm.response.json().results[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "158 - Diego crea una invitacion de 30 minutos (guardar invitacion_id y codigo_qr)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/",
+            "description": "Estado esperado: 201. PROPIETARIO_ADMIN de Casa 1 con autorización vigente en el Porton principal. duracion_minutos es la del terreno y vence_en = emitida_en + 30 minutos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Juan Perez\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"duracion_minutos = 30\", function () { pm.expect(pm.response.json().duracion_minutos).to.eql(30); });",
+                  "pm.test(\"estado = VIGENTE\", function () { pm.expect(pm.response.json().estado).to.eql(\"VIGENTE\"); });",
+                  "pm.test(\"vence_en = emitida_en + 30 min\", function () { var r = pm.response.json(); pm.expect(new Date(r.vence_en) - new Date(r.emitida_en)).to.eql(30 * 60 * 1000); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"invitacion_id\", pm.response.json().id);",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"codigo_qr\", pm.response.json().codigo_qr);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "159 - Rechazar duracion enviada por el cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/",
+            "description": "Estado esperado: 400. duracion_minutos, vence_en, codigo, estado y solicitante los calcula el servidor.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Juan Perez\",\n  \"acceso\": {{punto_principal_id}},\n  \"duracion_minutos\": 600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "160 - Sofia no puede invitar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_sofia}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/",
+            "description": "Estado esperado: 403. Solo invitan el administrador del terreno o un PROPIETARIO_ADMIN autorizado en ese acceso.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Juan Perez\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "161 - Ana cambia el predeterminado de TER-001 a 45",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/terrenos/{{terreno_ter001_id}}/duracion-invitaciones/",
+            "description": "Estado esperado: 200. Solo afecta a las invitaciones nuevas y deja un registro de auditoría.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 45\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"duracion_invitacion_minutos = 45\", function () { pm.expect(pm.response.json().duracion_invitacion_minutos).to.eql(45); });",
+                  "pm.test(\"registro.valor_anterior = 30\", function () { pm.expect(pm.response.json().registro.valor_anterior).to.eql(30); });",
+                  "pm.test(\"registro.valor_nuevo = 45\", function () { pm.expect(pm.response.json().registro.valor_nuevo).to.eql(45); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "162 - Diego crea otra invitacion: ahora de 45 minutos (guardar invitacion2_id y codigo_qr2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/",
+            "description": "Estado esperado: 201. La invitación nueva toma el predeterminado nuevo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Pedro Gomez\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"duracion_minutos = 45\", function () { pm.expect(pm.response.json().duracion_minutos).to.eql(45); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"invitacion2_id\", pm.response.json().id);",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"codigo_qr2\", pm.response.json().codigo_qr);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "163 - La primera invitacion sigue con 30 minutos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/",
+            "description": "Estado esperado: 200. Cambiar el predeterminado no toca las invitaciones ya emitidas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"duracion_minutos = 30\", function () { pm.expect(pm.response.json().duracion_minutos).to.eql(30); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "164 - Ana ajusta la primera invitacion a 60 minutos",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+            "description": "Estado esperado: 200. Solo el administrador del terreno. Conserva el código y emitida_en; vence_en = emitida_en + 60.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"duracion_minutos = 60\", function () { pm.expect(pm.response.json().duracion_minutos).to.eql(60); });",
+                  "pm.test(\"Mismo codigo\", function () { var r = pm.response.json(); pm.expect(r.codigo_qr).to.eql(pm.collectionVariables.get(\"codigo_qr\")); });",
+                  "pm.test(\"vence_en = emitida_en + 60 min\", function () { var r = pm.response.json(); pm.expect(new Date(r.vence_en) - new Date(r.emitida_en)).to.eql(60 * 60 * 1000); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "165 - Rechazar ajuste hecho por Diego",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+            "description": "Estado esperado: 403. El solicitante no cambia la duración: solo el administrador del terreno.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "166 - Rechazar duracion 0",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+            "description": "Estado esperado: 400. La duración va de 1 a 1440 minutos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "167 - Rechazar duracion mayor que 1440",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+            "description": "Estado esperado: 400. La duración va de 1 a 1440 minutos (24 horas).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 1441\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "168 - Ana ve la auditoria de duraciones",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/registros-duracion/?terreno={{terreno_ter001_id}}",
+            "description": "Estado esperado: 200. El cambio del predeterminado y el ajuste de la invitación, con antes, después, usuario y fecha (más reciente primero)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"results[0].tipo = invitacion\", function () { pm.expect(pm.response.json().results[0].tipo).to.eql(\"invitacion\"); });",
+                  "pm.test(\"results[0].valor_nuevo = 60\", function () { pm.expect(pm.response.json().results[0].valor_nuevo).to.eql(60); });",
+                  "pm.test(\"results[1].tipo = predeterminado_terreno\", function () { pm.expect(pm.response.json().results[1].tipo).to.eql(\"predeterminado_terreno\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "169 - Diego descarga el QR",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/qr/",
+            "description": "Estado esperado: 200. Imagen PNG cuyo contenido es el código."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Es image/png\", function () { pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"image/png\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "170 - Canje en un acceso distinto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. La invitación es para el Porton principal: se deniega y NO se consume.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr}}\",\n  \"acceso\": {{punto_peatonal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = ACCESO_INCORRECTO\", function () { pm.expect(pm.response.json().motivo).to.eql(\"ACCESO_INCORRECTO\"); });",
+                  "pm.test(\"Sin datos personales\", function () { pm.expect(pm.response.json()).to.not.have.property(\"persona\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "171 - Canje en el acceso correcto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. Después del intento en otra puerta, la invitación sigue vigente: PERMITIDO.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"persona.nombre = Juan Perez\", function () { pm.expect(pm.response.json().persona.nombre).to.eql(\"Juan Perez\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "172 - Canje reutilizado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. El mismo código no sirve dos veces.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = INVITACION_UTILIZADA\", function () { pm.expect(pm.response.json().motivo).to.eql(\"INVITACION_UTILIZADA\"); });",
+                  "pm.test(\"Sin datos personales\", function () { pm.expect(pm.response.json()).to.not.have.property(\"persona\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "173 - Rechazar ajuste de una invitacion utilizada",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+            "description": "Estado esperado: 409. Solo se ajusta una invitación vigente: nunca se reactiva.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 409\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "174 - Diego revoca la segunda invitacion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion2_id}}/revocar/",
+            "description": "Estado esperado: 200. El solicitante o el administrador del terreno pueden revocar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"estado = REVOCADA\", function () { pm.expect(pm.response.json().estado).to.eql(\"REVOCADA\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "175 - Rechazar revocar dos veces",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/{{invitacion2_id}}/revocar/",
+            "description": "Estado esperado: 409. Una invitación revocada no cambia más."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 409\", function () { pm.response.to.have.status(409); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "176 - Canje de una invitacion revocada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. Se deniega.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr2}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = INVITACION_REVOCADA\", function () { pm.expect(pm.response.json().motivo).to.eql(\"INVITACION_REVOCADA\"); });",
+                  "pm.test(\"Sin datos personales\", function () { pm.expect(pm.response.json()).to.not.have.property(\"persona\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "177 - Diego busca su invitacion vencida (guardar codigo_qr_vencida)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/?estado=vencida",
+            "description": "Estado esperado: 200. seed_demo crea a Jorge Vera, vencida. VENCIDA se calcula con vence_en."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"results[0].estado_efectivo = VENCIDA\", function () { pm.expect(pm.response.json().results[0].estado_efectivo).to.eql(\"VENCIDA\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"codigo_qr_vencida\", pm.response.json().results[0].codigo_qr);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "178 - Canje de una invitacion vencida",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 201. Se deniega.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr_vencida}}\",\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = INVITACION_VENCIDA\", function () { pm.expect(pm.response.json().motivo).to.eql(\"INVITACION_VENCIDA\"); });",
+                  "pm.test(\"Sin datos personales\", function () { pm.expect(pm.response.json()).to.not.have.property(\"persona\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "179 - Rechazar canje con body invalido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/accesos/invitacion/",
+            "description": "Estado esperado: 400. Faltan codigo_qr o acceso. No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "180 - Diego ve los intentos de sus invitados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?ordering=-id&page_size=5",
+            "description": "Estado esperado: 200. El solicitante ve los intentos de sus invitaciones: medio qr, sin persona y nunca el código."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"results[0].medio = qr\", function () { pm.expect(pm.response.json().results[0].medio).to.eql(\"qr\"); });",
+                  "pm.test(\"results[0].motivo = INVITACION_VENCIDA\", function () { pm.expect(pm.response.json().results[0].motivo).to.eql(\"INVITACION_VENCIDA\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "181 - Ana vuelve el predeterminado de TER-001 a 30",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/terrenos/{{terreno_ter001_id}}/duracion-invitaciones/",
+            "description": "Estado esperado: 200. Deja TER-001 como estaba para la próxima ejecución.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"duracion_invitacion_minutos = 30\", function () { pm.expect(pm.response.json().duracion_invitacion_minutos).to.eql(30); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "19. Invitaciones: paginacion y ordenamiento",
+      "description": "Las invitaciones usan la paginación global y el OrderingFilter propio (emitida_en, vence_en, estado e id).",
+      "item": [
+        {
+          "name": "182 - Invitaciones de Diego, pagina 1 de 2 en 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/?page_size=2&page=1",
+            "description": "Estado esperado: 200. Paginación global: count, next, previous y results."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"2 resultados con siguiente\", function () { var r = pm.response.json(); pm.expect(r.results.length).to.eql(2); pm.expect(r.next).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "183 - Invitaciones de Diego, pagina 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/?page_size=2&page=2",
+            "description": "Estado esperado: 200. Otros 2 registros, sin repetir los de la página 1."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Con anterior\", function () { pm.expect(pm.response.json().previous).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "184 - Invitaciones por vencimiento ascendente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/?ordering=vence_en",
+            "description": "Estado esperado: 200. ordering=vence_en, con desempate por id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"vence_en ascendente\", function () { var v = pm.response.json().results.map(function (i) { return new Date(i.vence_en).getTime(); }); pm.expect(v).to.eql(v.slice().sort(function (a, b) { return a - b; })); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "185 - Invitaciones por vencimiento descendente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/invitaciones/?ordering=-vence_en",
+            "description": "Estado esperado: 200. ordering=-vence_en, con desempate por -id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"vence_en descendente\", function () { var v = pm.response.json().results.map(function (i) { return new Date(i.vence_en).getTime(); }); pm.expect(v).to.eql(v.slice().sort(function (a, b) { return b - a; })); });"
                 ]
               }
             }

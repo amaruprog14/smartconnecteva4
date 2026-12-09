@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "SmartConnect API - Pruebas esenciales",
-    "description": "Coleccion compacta para Apidog. Los parametros de consulta estan desactivados inicialmente; activalos en Params. Completa las variables usuario y clave_demo con una cuenta de demo (ver README); la coleccion no guarda credenciales. Ejecuta Obtener token y copia el access recibido a la variable access_token para autenticar las demas solicitudes. Las operaciones de solo lectura y el historial conservan las restricciones de la API. Para el acceso por UID, completa clave_dispositivo con la clave del lector (ver README).",
+    "description": "Coleccion compacta para Apidog. Los parametros de consulta estan desactivados inicialmente; activalos en Params. Completa las variables usuario y clave_demo con una cuenta de demo (ver README); la coleccion no guarda credenciales. Ejecuta Obtener token y copia el access recibido a la variable access_token para autenticar las demas solicitudes. Las operaciones de solo lectura y el historial conservan las restricciones de la API. Para el acceso por UID, completa clave_dispositivo con la clave del lector (ver README). Invitaciones QR: Crear invitacion guarda invitacion_id y codigo_qr (vacias en el archivo); el canje es publico.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -813,6 +813,239 @@
           }
         }
       ]
+    },
+    {
+      "name": "Invitaciones QR",
+      "item": [
+        {
+          "name": "Crear invitacion",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administrador del terreno o PROPIETARIO_ADMIN con autorizacion vigente en el acceso. Duracion, vencimiento y codigo los calcula el servidor.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre_invitado\": \"Juan Perez\",\n  \"acceso\": \"{{punto_acceso_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) { pm.collectionVariables.set(\"invitacion_id\", pm.response.json().id); pm.collectionVariables.set(\"codigo_qr\", pm.response.json().codigo_qr); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar invitaciones",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/",
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "VIGENTE",
+                  "description": "VIGENTE, UTILIZADA, REVOCADA o VENCIDA",
+                  "disabled": true
+                },
+                {
+                  "key": "acceso",
+                  "value": "{{punto_acceso_id}}",
+                  "description": "ID del acceso",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "-emitida_en",
+                  "description": "emitida_en, vence_en, estado o id; con - delante, descendente. Predeterminado: -emitida_en",
+                  "disabled": true
+                }
+              ]
+            },
+            "header": [],
+            "description": "El solicitante ve las suyas; el administrador, las de su terreno."
+          }
+        },
+        {
+          "name": "Ver invitacion",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/{{invitacion_id}}/",
+              "query": []
+            },
+            "header": [],
+            "description": "codigo_qr solo para el solicitante y el administrador."
+          }
+        },
+        {
+          "name": "Descargar QR (PNG)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/{{invitacion_id}}/qr/",
+              "query": []
+            },
+            "header": [],
+            "description": "Imagen PNG con el codigo."
+          }
+        },
+        {
+          "name": "Revocar invitacion",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/{{invitacion_id}}/revocar/",
+              "query": []
+            },
+            "header": [],
+            "description": "Solicitante o administrador; 409 si no esta vigente."
+          }
+        },
+        {
+          "name": "Ajustar duracion de la invitacion",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/invitaciones/{{invitacion_id}}/duracion/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo el administrador del terreno; 1 a 1440 minutos; 409 si no esta vigente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cambiar duracion predeterminada del terreno",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/terrenos/{{terreno_id}}/duracion-invitaciones/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administrador del terreno o staff; afecta solo a las invitaciones nuevas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"duracion_minutos\": 45\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Listar registros de duracion",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/registros-duracion/",
+              "query": [
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "-fecha",
+                  "description": "fecha o id; con - delante, descendente. Predeterminado: -fecha",
+                  "disabled": true
+                }
+              ]
+            },
+            "header": [],
+            "description": "Auditoria: el administrador ve los de sus terrenos."
+          }
+        },
+        {
+          "name": "Canjear invitacion (publico)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/accesos/invitacion/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Sin JWT. Limitado por CANJE_QR_THROTTLE (429 al superarlo).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo_qr\": \"{{codigo_qr}}\",\n  \"acceso\": \"{{punto_acceso_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -858,6 +1091,16 @@
     },
     {
       "key": "clave_dispositivo",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitacion_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "codigo_qr",
       "value": "",
       "type": "string"
     }
