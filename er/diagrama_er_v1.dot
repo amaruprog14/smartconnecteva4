@@ -1,0 +1,40 @@
+digraph ER {
+graph [rankdir=LR, bgcolor="white", pad="0.5", nodesep="0.45", ranksep="1.1", fontname="Arial"];
+node [shape=plain, fontname="Arial"];
+// Las etiquetas de las relaciones solo ayudan a distribuir el diagrama: son transparentes.
+edge [penwidth=1.3, fontname="Arial", fontsize=10, color="#64748b", fontcolor="transparent", dir=both, arrowsize=2];
+// USUARIO es la cuenta de login (auth_user de Django). El rol NO va aqui: vive en PARTICIPACION_VIVIENDA.
+USUARIO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>USUARIO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">username: string UK</TD></TR><TR><TD ALIGN="LEFT">password: string (hash)</TD></TR><TR><TD ALIGN="LEFT">is_staff: boolean</TD></TR><TR><TD ALIGN="LEFT">is_active: boolean</TD></TR></TABLE>>];
+PERSONA [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>PERSONA</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">codigo: string UK</TD></TR><TR><TD ALIGN="LEFT">nombres: string</TD></TR><TR><TD ALIGN="LEFT">apellidos: string</TD></TR><TR><TD ALIGN="LEFT">email: string UK</TD></TR><TR><TD ALIGN="LEFT">usuario_id: int FK UK null</TD></TR></TABLE>>];
+TERRENO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>TERRENO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">codigo: string UK</TD></TR><TR><TD ALIGN="LEFT">nombre: string</TD></TR><TR><TD ALIGN="LEFT">direccion: string</TD></TR><TR><TD ALIGN="LEFT">administrador_id: int FK</TD></TR></TABLE>>];
+VIVIENDA [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>VIVIENDA</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">terreno_id: int FK</TD></TR><TR><TD ALIGN="LEFT">identificador: string</TD></TR><TR><TD ALIGN="LEFT">tipo: string</TD></TR></TABLE>>];
+PARTICIPACION_VIVIENDA [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>PARTICIPACION_VIVIENDA</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK</TD></TR><TR><TD ALIGN="LEFT">vivienda_id: int FK</TD></TR><TR><TD ALIGN="LEFT">rol: string</TD></TR><TR><TD ALIGN="LEFT">activa: boolean</TD></TR></TABLE>>];
+TRABAJADOR_TERRENO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>TRABAJADOR_TERRENO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK</TD></TR><TR><TD ALIGN="LEFT">terreno_id: int FK</TD></TR><TR><TD ALIGN="LEFT">funcion: string</TD></TR><TR><TD ALIGN="LEFT">activo: boolean</TD></TR></TABLE>>];
+CREDENCIAL [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>CREDENCIAL</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">uid: string UK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK</TD></TR><TR><TD ALIGN="LEFT">estado: string</TD></TR></TABLE>>];
+PUNTO_ACCESO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>PUNTO_ACCESO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">terreno_id: int FK</TD></TR><TR><TD ALIGN="LEFT">vivienda_id: int FK null</TD></TR><TR><TD ALIGN="LEFT">nombre: string</TD></TR><TR><TD ALIGN="LEFT">tipo: string</TD></TR><TR><TD ALIGN="LEFT">activo: boolean</TD></TR></TABLE>>];
+AUTORIZACION_ACCESO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>AUTORIZACION_ACCESO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK</TD></TR><TR><TD ALIGN="LEFT">punto_acceso_id: int FK</TD></TR><TR><TD ALIGN="LEFT">activa: boolean</TD></TR><TR><TD ALIGN="LEFT">valida_desde: datetime null</TD></TR><TR><TD ALIGN="LEFT">valida_hasta: datetime null</TD></TR></TABLE>>];
+INTENTO_ACCESO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>INTENTO_ACCESO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">punto_acceso_id: int FK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK null</TD></TR><TR><TD ALIGN="LEFT">medio: string</TD></TR><TR><TD ALIGN="LEFT">fecha_hora: datetime</TD></TR><TR><TD ALIGN="LEFT">resultado: string</TD></TR><TR><TD ALIGN="LEFT">motivo: string</TD></TR><TR><TD ALIGN="LEFT">credencial_id: int FK null</TD></TR><TR><TD ALIGN="LEFT">uid_recibido: string null</TD></TR><TR><TD ALIGN="LEFT">estado_dispositivo: string null</TD></TR><TR><TD ALIGN="LEFT">contexto_proximidad: string null</TD></TR></TABLE>>];
+// Operador: consulta su terreno sin modificarlo.
+OPERADOR_TERRENO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>OPERADOR_TERRENO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">persona_id: int FK</TD></TR><TR><TD ALIGN="LEFT">terreno_id: int FK</TD></TR><TR><TD ALIGN="LEFT">activo: boolean</TD></TR></TABLE>>];
+// Lector del medio uid: se autentica con su clave (solo se guarda el hash).
+DISPOSITIVO [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94a3b8"><TR><TD BGCOLOR="#dbeafe"><B>DISPOSITIVO</B></TD></TR><TR><TD ALIGN="LEFT">id: int PK</TD></TR><TR><TD ALIGN="LEFT">nombre: string</TD></TR><TR><TD ALIGN="LEFT">punto_acceso_id: int FK</TD></TR><TR><TD ALIGN="LEFT">clave_hash: string UK</TD></TR><TR><TD ALIGN="LEFT">mac: string UK null</TD></TR><TR><TD ALIGN="LEFT">activo: boolean</TD></TR><TR><TD ALIGN="LEFT">creado_en: datetime</TD></TR></TABLE>>];
+// Cuenta 0..1 por persona y persona 0..1 por cuenta (el staff puede no tener persona).
+USUARIO -> PERSONA [label="identifica", arrowtail=teeodot, arrowhead=teeodot];
+PERSONA -> TERRENO [label="administra", arrowtail=teetee, arrowhead=crowodot];
+TERRENO -> VIVIENDA [label="contiene", arrowtail=teetee, arrowhead=crowodot];
+PERSONA -> PARTICIPACION_VIVIENDA [label="participa", arrowtail=teetee, arrowhead=crowodot];
+VIVIENDA -> PARTICIPACION_VIVIENDA [label="tiene", arrowtail=teetee, arrowhead=crowodot];
+PERSONA -> TRABAJADOR_TERRENO [label="trabaja", arrowtail=teetee, arrowhead=crowodot];
+TERRENO -> TRABAJADOR_TERRENO [label="emplea", arrowtail=teetee, arrowhead=crowodot];
+PERSONA -> OPERADOR_TERRENO [label="opera", arrowtail=teetee, arrowhead=crowodot];
+TERRENO -> OPERADOR_TERRENO [label="es operado", arrowtail=teetee, arrowhead=crowodot];
+PERSONA -> CREDENCIAL [label="posee", arrowtail=teetee, arrowhead=crowodot];
+TERRENO -> PUNTO_ACCESO [label="contiene", arrowtail=teetee, arrowhead=crowodot];
+VIVIENDA -> PUNTO_ACCESO [label="vincula opcionalmente", arrowtail=teeodot, arrowhead=crowodot];
+PERSONA -> AUTORIZACION_ACCESO [label="recibe", arrowtail=teetee, arrowhead=crowodot];
+PUNTO_ACCESO -> AUTORIZACION_ACCESO [label="habilita", arrowtail=teetee, arrowhead=crowodot];
+PUNTO_ACCESO -> INTENTO_ACCESO [label="registra", arrowtail=teetee, arrowhead=crowodot];
+PERSONA -> INTENTO_ACCESO [label="identificada", arrowtail=teeodot, arrowhead=crowodot];
+CREDENCIAL -> INTENTO_ACCESO [label="utilizada", arrowtail=teeodot, arrowhead=crowodot];
+PUNTO_ACCESO -> DISPOSITIVO [label="tiene lector", arrowtail=teetee, arrowhead=crowodot];
+}

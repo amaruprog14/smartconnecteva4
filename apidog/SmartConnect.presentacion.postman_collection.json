@@ -1,0 +1,865 @@
+{
+  "info": {
+    "name": "SmartConnect API - Pruebas esenciales",
+    "description": "Coleccion compacta para Apidog. Los parametros de consulta estan desactivados inicialmente; activalos en Params. Completa las variables usuario y clave_demo con una cuenta de demo (ver README); la coleccion no guarda credenciales. Ejecuta Obtener token y copia el access recibido a la variable access_token para autenticar las demas solicitudes. Las operaciones de solo lectura y el historial conservan las restricciones de la API. Para el acceso por UID, completa clave_dispositivo con la clave del lector (ver README).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Autenticacion",
+      "item": [
+        {
+          "name": "Obtener token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/token/",
+              "query": []
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{usuario}}\",\n  \"password\": \"{{clave_demo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Personas",
+      "item": [
+        {
+          "name": "Listar personas",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/personas/",
+              "query": [
+                {
+                  "key": "codigo",
+                  "value": "PER-APIDOG-001",
+                  "description": "Coincidencia exacta del codigo",
+                  "disabled": true
+                },
+                {
+                  "key": "email",
+                  "value": "persona.apidog@example.com",
+                  "description": "Coincidencia exacta, sin distinguir mayusculas",
+                  "disabled": true
+                },
+                {
+                  "key": "nombre",
+                  "value": "ana",
+                  "description": "Busca en nombres y apellidos",
+                  "disabled": true
+                },
+                {
+                  "key": "con_cuenta",
+                  "value": "true",
+                  "description": "true o false",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "apellidos",
+                  "description": "apellidos, nombres, codigo o id; con - delante, descendente. Predeterminado: apellidos",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear persona",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/personas/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"PER-APIDOG-001\",\n  \"nombres\": \"Nombre de prueba\",\n  \"apellidos\": \"Apellido de prueba\",\n  \"email\": \"persona.apidog@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Actualizar persona (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/personas/{{persona_id}}/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Nombre actualizado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Terrenos",
+      "item": [
+        {
+          "name": "Listar terrenos",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/terrenos/",
+              "query": [
+                {
+                  "key": "codigo",
+                  "value": "TER-APIDOG-001",
+                  "description": "Coincidencia exacta del codigo",
+                  "disabled": true
+                },
+                {
+                  "key": "nombre",
+                  "value": "conjunto",
+                  "description": "Coincidencia parcial del nombre",
+                  "disabled": true
+                },
+                {
+                  "key": "administrador",
+                  "value": "{{persona_id}}",
+                  "description": "ID numerico de la persona administradora",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "nombre",
+                  "description": "nombre, codigo o id; con - delante, descendente. Predeterminado: nombre",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear terreno",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/terrenos/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"TER-APIDOG-001\",\n  \"nombre\": \"Terreno de prueba\",\n  \"direccion\": \"Direccion de prueba 123\",\n  \"administrador\": \"{{persona_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Actualizar terreno (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/terrenos/{{terreno_id}}/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direccion\": \"Direccion actualizada 123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Listar trabajadores del terreno",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/trabajadores-terreno/",
+              "query": [
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID numerico del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "persona",
+                  "value": "{{persona_id}}",
+                  "description": "ID numerico de la persona",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "funcion",
+                  "description": "funcion, persona o id; con - delante, descendente. Predeterminado: id",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Viviendas",
+      "item": [
+        {
+          "name": "Listar viviendas",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/viviendas/",
+              "query": [
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID numerico del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "identificador",
+                  "value": "Casa 1",
+                  "description": "Coincidencia exacta del identificador",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "identificador",
+                  "description": "identificador, terreno o id; con - delante, descendente. Predeterminado: identificador",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear vivienda",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/viviendas/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terreno\": \"{{terreno_id}}\",\n  \"identificador\": \"Casa de prueba\",\n  \"tipo\": \"CASA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Actualizar vivienda (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/viviendas/{{vivienda_id}}/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"DEPARTAMENTO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Listar participaciones",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/viviendas/{{vivienda_id}}/participaciones/",
+              "query": [
+                {
+                  "key": "rol",
+                  "value": "ARRENDATARIO",
+                  "description": "PROPIETARIO_ADMIN, PROPIETARIO, ARRENDATARIO o CONVIVIENTE",
+                  "disabled": true
+                },
+                {
+                  "key": "activa",
+                  "value": "true",
+                  "description": "true o false",
+                  "disabled": true
+                },
+                {
+                  "key": "persona",
+                  "value": "{{persona_id}}",
+                  "description": "ID numerico de la persona",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "rol",
+                  "description": "rol, persona o id; con - delante, descendente. Predeterminado: id",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear participacion",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/viviendas/{{vivienda_id}}/participaciones/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"persona\": \"{{persona_id}}\",\n  \"rol\": \"ARRENDATARIO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Puntos de acceso",
+      "item": [
+        {
+          "name": "Listar puntos de acceso",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/puntos-acceso/",
+              "query": [
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID numerico del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "vivienda",
+                  "value": "{{vivienda_id}}",
+                  "description": "ID numerico de la vivienda",
+                  "disabled": true
+                },
+                {
+                  "key": "comun",
+                  "value": "true",
+                  "description": "true para acceso comun sin vivienda; false para acceso de vivienda",
+                  "disabled": true
+                },
+                {
+                  "key": "tipo",
+                  "value": "PUERTA",
+                  "description": "PUERTA o PORTON",
+                  "disabled": true
+                },
+                {
+                  "key": "activo",
+                  "value": "true",
+                  "description": "true o false",
+                  "disabled": true
+                },
+                {
+                  "key": "nombre",
+                  "value": "puerta",
+                  "description": "Coincidencia parcial del nombre",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "nombre",
+                  "description": "nombre, tipo, terreno o id; con - delante, descendente. Predeterminado: nombre",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Crear punto de acceso",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/puntos-acceso/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terreno\": \"{{terreno_id}}\",\n  \"vivienda\": null,\n  \"nombre\": \"Puerta de prueba\",\n  \"tipo\": \"PUERTA\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Actualizar punto de acceso (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{base_url}}/api/puntos-acceso/{{punto_acceso_id}}/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Intentos de acceso",
+      "item": [
+        {
+          "name": "Listar intentos de acceso",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/intentos-acceso/",
+              "query": [
+                {
+                  "key": "persona",
+                  "value": "{{persona_id}}",
+                  "description": "ID numerico de la persona",
+                  "disabled": true
+                },
+                {
+                  "key": "acceso",
+                  "value": "{{punto_acceso_id}}",
+                  "description": "ID numerico del punto de acceso",
+                  "disabled": true
+                },
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID numerico del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "resultado",
+                  "value": "denegado",
+                  "description": "permitido o denegado",
+                  "disabled": true
+                },
+                {
+                  "key": "fecha_desde",
+                  "value": "2026-12-01",
+                  "description": "Fecha inicial, formato AAAA-MM-DD",
+                  "disabled": true
+                },
+                {
+                  "key": "fecha_hasta",
+                  "value": "2026-12-03",
+                  "description": "Fecha final, formato AAAA-MM-DD",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "fecha_hora",
+                  "description": "fecha_hora, resultado, medio o id; con - delante, descendente. Predeterminado: -fecha_hora",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Acceso por movil",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/accesos/movil/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": \"{{punto_acceso_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Ruta oficial del acceso por movil (POST /api/intentos-acceso/ es un alias). Envia solo \"acceso\"; responde 201 tambien si el resultado es DENEGADO."
+          }
+        },
+        {
+          "name": "Acceso por UID (lector)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/accesos/uid/",
+              "query": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Dispositivo-Clave",
+                "value": "{{clave_dispositivo}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uid\": \"RFID-0002\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "El lector se autentica con X-Dispositivo-Clave, no con JWT. El punto es el del lector; \"acceso\" es opcional y debe coincidir. Prueba RFID-0002 (permitido), RFID-9002 (bloqueada) o un uid desconocido."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Autorizaciones de acceso",
+      "item": [
+        {
+          "name": "Listar autorizaciones",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/autorizaciones-acceso/",
+              "query": [
+                {
+                  "key": "persona",
+                  "value": "{{persona_id}}",
+                  "description": "ID numerico de la persona",
+                  "disabled": true
+                },
+                {
+                  "key": "acceso",
+                  "value": "{{punto_acceso_id}}",
+                  "description": "ID numerico del punto de acceso",
+                  "disabled": true
+                },
+                {
+                  "key": "terreno",
+                  "value": "{{terreno_id}}",
+                  "description": "ID numerico del terreno",
+                  "disabled": true
+                },
+                {
+                  "key": "activa",
+                  "value": "true",
+                  "description": "true o false",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "persona",
+                  "description": "persona, punto_acceso o id; con - delante, descendente. Predeterminado: id",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Credenciales",
+      "item": [
+        {
+          "name": "Listar credenciales",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/credenciales/",
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "ACTIVA",
+                  "description": "ACTIVA, BLOQUEADA o REVOCADA",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Numero de pagina; todos los listados vienen paginados (10 por pagina)",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Tamano de pagina, maximo 100",
+                  "disabled": true
+                },
+                {
+                  "key": "ordering",
+                  "value": "uid",
+                  "description": "uid, estado o id; con - delante, descendente. Predeterminado: uid",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "usuario",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "clave_demo",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "persona_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "terreno_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "vivienda_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "punto_acceso_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "clave_dispositivo",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

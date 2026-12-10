@@ -1,0 +1,34 @@
+# Servicio systemd de SmartConnect (gunicorn).
+# Instalar en el servidor:
+#   sudo cp despliegue/gunicorn.service /etc/systemd/system/gunicorn.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now gunicorn
+# Supone el usuario ubuntu y el repositorio en /home/ubuntu/smartconnect.
+# Si cambias alguno, ajusta User, Group, WorkingDirectory y ExecStart.
+# La configuración (DEBUG, SECRET_KEY, hosts...) la lee settings.py desde el .env del repositorio.
+
+[Unit]
+Description=SmartConnect (gunicorn)
+After=network.target
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/smartconnect
+# Solo escucha en local: nginx es el único que recibe tráfico de Internet.
+# 2 workers bastan para una t2.micro o t3.micro (1 GB de RAM).
+ExecStart=/home/ubuntu/smartconnect/.venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8000 \
+    --workers 2 \
+    --timeout 60 \
+    --access-logfile - \
+    --error-logfile -
+Restart=on-failure
+RestartSec=5
+# Endurecimiento básico: sin escalar privilegios, /tmp propio y /usr y /etc de solo lectura.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
