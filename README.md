@@ -24,6 +24,7 @@ API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.
 | Medios de acceso (Evaluación 4) | `medio` = `uid`, `movil` o `qr`; credenciales `ACTIVA`, `BLOQUEADA` o `REVOCADA`; `motivo_descripcion` en la respuesta (sección 10) |
 | **Invitación configurable con QR (Evaluación 4)** | `POST /api/invitaciones/`, QR en PNG, revocación, duración por terreno y por invitación con auditoría (`/api/registros-duracion/`) y canje público `POST /api/accesos/invitacion/` de un solo uso, también con canjes simultáneos (sección 11) |
 | ER actualizado | Carpeta [`er/`](er/) y sección 13 |
+| Modelo físico MySQL | [`er/modelo_fisico_mysql.sql`](er/modelo_fisico_mysql.sql), generado desde los modelos con `scripts/generar_ddl_mysql.py`, para MySQL Workbench (sección 13) |
 | Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (185 peticiones) |
 | Configuración y despliegue | Variables de entorno en `.env` ([`.env.example`](.env.example)) y guía de AWS en [`despliegue/`](despliegue/GUIA_AWS.md) (sección 21) |
 
@@ -1064,6 +1065,48 @@ dot -Tsvg er/diagrama_er_v1.dot -o er/diagrama_er_v1.svg
 
 El último paso quita del SVG las etiquetas transparentes de las relaciones, que solo sirven para distribuir el diagrama.
 
+### Modelo físico
+
+[`er/modelo_fisico_mysql.sql`](er/modelo_fisico_mysql.sql) es el modelo físico para **MySQL 8** (InnoDB, utf8mb4). Se puede abrir en MySQL Workbench.
+
+**No se escribe a mano.** Lo genera [`scripts/generar_ddl_mysql.py`](scripts/generar_ddl_mysql.py) a partir de los modelos reales, que recorre con `apps.get_models()` y `_meta`. Si cambia un modelo y no se regenera, la prueba `config/test_modelo_fisico.py` falla.
+
+**Qué incluye:**
+
+| Parte | Cómo se obtiene |
+| --- | --- |
+| Tablas (14) | `auth_user` y las tablas del dominio, con sus nombres reales: `personas_persona`, `terrenos_terreno`, `terrenos_trabajadorterreno`, `terrenos_operadorterreno`, `viviendas_vivienda`, `viviendas_participacionvivienda`, `accesos_puntoacceso`, `accesos_autorizacionacceso`, `accesos_credencial`, `accesos_dispositivo`, `accesos_intentoacceso`, `accesos_invitacion` y `accesos_registroduracion`. No incluye las internas de Django: sesiones, contenttypes, permisos, grupos, admin log y migraciones |
+| Columnas | `column` real (`usuario_id`, `punto_acceso_id`...), en el orden del modelo |
+| Tipos | Los del backend MySQL de Django (`_data_types`): `int NOT NULL AUTO_INCREMENT`, `varchar(n)`, `varchar(254)` para email, `bool`, `datetime(6)` y `smallint unsigned`. Las FK usan `int`, con el mismo NULL / NOT NULL del modelo |
+| CHECK | Solo el que Django crea para los campos `Positive*` (`col >= 0`). No se agregan otros |
+| COMMENT | Los valores permitidos de cada columna con `choices` (por ejemplo `'ACTIVA\|BLOQUEADA\|REVOCADA'`) y los validadores del modelo (`'mín. 3 caracteres'`, `'1 a 1440'` o el formato de la MAC) |
+| Claves (14 UNIQUE) | `PRIMARY KEY`; un UNIQUE por cada `unique=True`; las `UniqueConstraint` con su nombre (`trabajador_unico_por_terreno`...); los índices de `Meta.indexes` con su nombre; y un KEY por cada FK |
+| FOREIGN KEY (26) | `CONSTRAINT` con el nombre que les daría Django y `ON DELETE` según `on_delete`: `PROTECT` → `RESTRICT`, `CASCADE` → `CASCADE` y `SET_NULL` → `SET NULL` |
+
+En Django, la integridad la aplica **también el ORM**. Al borrar, el ORM revisa `PROTECT` (la API lo convierte en 409), borra en cascada o pone NULL. Django crea las FK sin `ON DELETE`. El script escribe esas mismas reglas como `ON DELETE` para que el modelo físico las muestre.
+
+**Regenerar y verificar:**
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generar_ddl_mysql.py          # escribe er/modelo_fisico_mysql.sql
+.\.venv\Scripts\python.exe -m pip install sqlglot                # solo en el venv; no está en requirements.txt
+.\.venv\Scripts\python.exe scripts\verificar_ddl_mysql.py        # requiere migrate
+```
+
+`verificar_ddl_mysql.py` hace tres comprobaciones:
+- analiza el SQL con sqlglot en dialecto MySQL;
+- revisa que cada FK apunte a una tabla y una columna del mismo script;
+- lo compara con la BD real (`db.sqlite3`, mediante `connection.introspection`): columnas, NULL, FK y UNIQUE de cada tabla.
+
+El resultado actual es **0 diferencias**. Solo avisa que, en 12 tablas, la BD tiene las mismas columnas en otro orden. Eso pasa porque las migraciones dejan al final las FK y los campos que se agregaron después.
+
+**Diagrama en MySQL Workbench.** El diagrama se obtiene por reverse engineering del script y se guarda en `er/modelo_fisico.mwb` (modelo) y `er/modelo_fisico.png` (imagen):
+1. Abrir **File > Import > Reverse Engineer MySQL Create Script...**, elegir `er/modelo_fisico_mysql.sql` y marcar **Place imported objects on a diagram**.
+2. Ordenar el diagrama y guardarlo como `er/modelo_fisico.mwb`.
+3. Exportarlo con **File > Export > Export as PNG...** a `er/modelo_fisico.png`.
+
+No hace falta un servidor MySQL: Workbench lee el script directamente.
+
 ## 14. Cómo está organizado el código
 
 ```text
@@ -1088,6 +1131,7 @@ petición → config/urls.py → views.py → config/permissions.py → serializ
 | `accesos/autenticacion.py` | `DispositivoAuthentication`: el header `X-Dispositivo-Clave` de los lectores |
 | `accesos/invitaciones.py` | Invitaciones: quién puede invitar, emisión, QR, revocación, duración con auditoría y canje con `UPDATE` condicional |
 | `scripts/canje_concurrente.py` | Dos canjes simultáneos del mismo código contra un servidor real (sección 11) |
+| `scripts/generar_ddl_mysql.py` y `scripts/verificar_ddl_mysql.py` | Generan el modelo físico MySQL desde los modelos y lo comparan con la BD real (sección 13) |
 | `accesos/historial.py` | Filtros del historial |
 | `accesos/views.py` | CRUD de puntos, `AccesoMovilView`, `AccesoUidView`, `IntentoAccesoViewSet` (historial y alias), `InvitacionViewSet`, `RegistroDuracionViewSet`, `CanjeInvitacionView` (pública, con throttle) y las consultas de autorizaciones y credenciales |
 | `*/tests.py`, `*/test_*.py` y `config/pruebas.py` | Pruebas automáticas y escenarios comunes |
@@ -1103,7 +1147,7 @@ En otra terminal, desde la carpeta de `manage.py`:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-Los 234 tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, que Django crea y borra en cada ejecución y que está en `.gitignore`. No se usa la BD en memoria porque, con varios hilos, SQLite en memoria compartida responde "table is locked" sin esperar; el archivo espera el bloqueo igual que el servidor real, y eso necesita la prueba de canje concurrente. Los tests cubren:
+Los 237 tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, que Django crea y borra en cada ejecución y que está en `.gitignore`. No se usa la BD en memoria porque, con varios hilos, SQLite en memoria compartida responde "table is locked" sin esperar; el archivo espera el bloqueo igual que el servidor real, y eso necesita la prueba de canje concurrente. Los tests cubren:
 
 - La colección de Apidog completa: 185 peticiones (también con `X-Dispositivo-Clave`, el QR en PNG y el canje público), en orden y con login JWT real sobre `seed_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
 - Login, renovación, 401, 403 por alcance y las reglas de la entrega 2.
@@ -1136,6 +1180,7 @@ Los 234 tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, q
   - cada motivo de canje y su orden, sin el código en el historial;
   - el 429 del throttle, y el alcance de listados, detalle, filtros y orden.
 - Canje concurrente (`accesos/test_canje_concurrente.py`): dos hilos con su propia conexión salen juntos de una barrera, y hay exactamente un PERMITIDO y una sola invitación `UTILIZADA`. También cubre el caso sin hilos, con un objeto ya leído y desactualizado. Si se quita la condición del `UPDATE`, las dos pruebas fallan.
+- Modelo físico (`config/test_modelo_fisico.py`): `er/modelo_fisico_mysql.sql` coincide con lo que generan los modelos actuales, incluye las 14 tablas y ninguna interna de Django, y trae `ON DELETE`, los COMMENT y las UNIQUE compuestas.
 - Migración de datos `0006_medios_y_estados`: `APP`→`movil`, `RFID`→`uid` y `SUSPENDIDA`→`BLOQUEADA`, con vuelta atrás.
 - Despliegue: con `DEBUG=False` y `ALLOWED_HOSTS` configurado (y `NUM_PROXIES=1` para el throttle), `/api/info/` responde 200 por HTTPS, una ruta inexistente 404 JSON, una protegida 401, HTTP redirige a HTTPS y un host ajeno recibe 400; `settings.py` lee cada variable del entorno y no arranca sin `SECRET_KEY`; `cargar_demo` exige `SEED_CLAVE_DEMO` en producción; `verificar_despliegue` no muestra secretos.
 
