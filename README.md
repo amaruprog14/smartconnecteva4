@@ -2,7 +2,11 @@
 
 API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.2, Django REST Framework 3.16, Simple JWT y SQLite.
 
-**Equipo:** Amaru Marin y Sebastian Alzao · **Repositorio:** <https://github.com/amaruprog14/smartconnect>
+**Equipo:** Amaru Marin y Sebastian Alzao
+
+**Repositorios:**
+- **Principal, para la integración final:** <https://github.com/amaruprog14/smartconnecteva4>. Se creó con una copia del estado de `main` tras el PR #19 del repo anterior, en un solo commit ("Recuperacion Trabajo"). Desde ahí sigue la integración de la Evaluación 4, empezando por las invitaciones QR (PR #1, que viene del PR #20 del repo anterior).
+- **Anterior, con el historial completo:** <https://github.com/amaruprog14/smartconnect>. Tiene todos los commits y los PR #1 a #20 de las entregas 1 y 2 y del inicio de la sumativa 4. El PR #20 se cerró sin merge al pasar al repo nuevo. No se borra.
 
 ## 1. Qué incluye
 
@@ -47,7 +51,7 @@ Elige **una** de las dos variantes según tu terminal. Siempre se ejecuta dentro
 ### Opción A · Git Bash (Windows)
 
 ```bash
-git clone https://github.com/amaruprog14/smartconnect.git
+git clone https://github.com/amaruprog14/smartconnecteva4.git smartconnect
 cd smartconnect
 cp .env.example .env
 
@@ -1239,7 +1243,7 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `db_pruebas.sqlite3`, `staticfiles/`,
 
 ## 20. Entrega
 
-- Repositorio: <https://github.com/amaruprog14/smartconnect>
+- Repositorio principal: <https://github.com/amaruprog14/smartconnecteva4>. El historial de las entregas anteriores (commits y PR #1 a #20) está en <https://github.com/amaruprog14/smartconnect>.
 - Hash del commit revisado: pendiente; se agrega después de integrar los PR (`git rev-parse HEAD`).
 - URL base en AWS: pendiente; se completa después del despliegue (sección 21).
 
