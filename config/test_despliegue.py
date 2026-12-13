@@ -48,6 +48,7 @@ print(json.dumps({
     'STATICFILES': settings.STORAGES['staticfiles']['BACKEND'],
     'SEED_CLAVE_DEMO': settings.SEED_CLAVE_DEMO,
     'CANJE_QR': settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['canje_qr'],
+    'NUM_PROXIES': settings.REST_FRAMEWORK.get('NUM_PROXIES'),
 }))
 """
 
@@ -128,6 +129,8 @@ class SettingsDesdeEntornoTests(SimpleTestCase):
         # Sin valor por defecto en producción: cargar_demo exige definirla.
         self.assertEqual(valores['SEED_CLAVE_DEMO'], '')
         self.assertEqual(valores['CANJE_QR'], '5/min')
+        # El throttle del canje QR toma la IP que agrega nginx, no la que envía el cliente.
+        self.assertEqual(valores['NUM_PROXIES'], 1)
 
     def test_database_url_usa_postgresql(self):
         resultado = self.cargar(DEBUG='True', DATABASE_URL='postgres://usuario:clave@db.ejemplo:5432/smartconnect')
@@ -144,6 +147,7 @@ class SettingsDesdeEntornoTests(SimpleTestCase):
         self.assertFalse(valores['SECRET_KEY_DESDE_ENTORNO'])
         self.assertFalse(valores['SECURE_SSL_REDIRECT'])
         self.assertEqual(valores['SEED_CLAVE_DEMO'], 'Demo1234!')
+        self.assertIsNone(valores['NUM_PROXIES'])  # Sin proxy: se usa REMOTE_ADDR.
 
 
 @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
