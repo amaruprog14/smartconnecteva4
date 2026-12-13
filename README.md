@@ -1099,7 +1099,7 @@ En otra terminal, desde la carpeta de `manage.py`:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-Los {N_TESTS} tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, que Django crea y borra en cada ejecución y que está en `.gitignore`. No se usa la BD en memoria porque, con varios hilos, SQLite en memoria compartida responde "table is locked" sin esperar; el archivo espera el bloqueo igual que el servidor real, y eso necesita la prueba de canje concurrente. Los tests cubren:
+Los 234 tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, que Django crea y borra en cada ejecución y que está en `.gitignore`. No se usa la BD en memoria porque, con varios hilos, SQLite en memoria compartida responde "table is locked" sin esperar; el archivo espera el bloqueo igual que el servidor real, y eso necesita la prueba de canje concurrente. Los tests cubren:
 
 - La colección de Apidog completa: 185 peticiones (también con `X-Dispositivo-Clave`, el QR en PNG y el canje público), en orden y con login JWT real sobre `seed_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
 - Login, renovación, 401, 403 por alcance y las reglas de la entrega 2.
