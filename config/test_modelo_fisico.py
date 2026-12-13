@@ -1,4 +1,4 @@
-"""El modelo físico MySQL (er/modelo_fisico_mysql.sql) debe estar al día con los modelos.
+r"""El modelo físico MySQL (er/modelo_fisico_mysql.sql) debe estar al día con los modelos.
 
 Si esta prueba falla, se cambió un modelo sin regenerar el script:
     .\.venv\Scripts\python.exe scripts\generar_ddl_mysql.py
@@ -27,9 +27,7 @@ class ModeloFisicoTests(SimpleTestCase):
 
     def test_el_archivo_esta_al_dia_con_los_modelos(self):
         # Sin importar CRLF/LF: git en Windows puede convertir los finales de línea al hacer checkout.
-        guardado = self.generador.SALIDA.read_text(encoding='utf-8').replace('
-', '
-')
+        guardado = self.generador.SALIDA.read_bytes().decode('utf-8').replace('\r\n', '\n')
         self.assertEqual(guardado, self.sql, 'Regenerar con scripts/generar_ddl_mysql.py')
 
     def test_incluye_el_dominio_y_auth_user_sin_tablas_internas(self):
