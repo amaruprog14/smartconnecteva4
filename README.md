@@ -571,7 +571,8 @@ Ejemplo: `/api/intentos-acceso/?resultado=denegado&ordering=fecha_hora&page_size
 El diagrama completo está en [`er/`](er/): [PNG](er/diagrama_er_v1.png), [SVG ampliable](er/diagrama_er_v1.svg), la fuente [DOT](er/diagrama_er_v1.dot) y el [archivo de draw.io](er/SmartConnect_ER_v1.drawio) con dos pestañas, **ER v1 completo** y **BD inicial implementada**.
 - Todas las tablas del diagrama están implementadas y van en azul, incluida CREDENCIAL.
 - INTENTO_ACCESO guarda el `medio` (`uid`, `movil` o `qr`). Por móvil, `contexto_proximidad` vale `"simulada"` y `credencial_id`, `uid_recibido` y `estado_dispositivo` quedan en `null`. Por uid, se llenan `credencial_id` (o `null` si el uid es desconocido), `uid_recibido` y `estado_dispositivo`.
-- DISPOSITIVO (el lector) y OPERADOR_TERRENO están en la fuente [DOT](er/diagrama_er_v1.dot) y en el diagrama Mermaid de abajo. El PNG, el SVG y el archivo de draw.io todavía no los muestran: hay que regenerarlos con Graphviz (comandos al final de esta sección).
+- DISPOSITIVO (el lector), OPERADOR_TERRENO, INVITACION y REGISTRO_DURACION están en la fuente [DOT](er/diagrama_er_v1.dot) y en el diagrama Mermaid de abajo. El PNG, el SVG y el archivo de draw.io todavía no los muestran: Graphviz no está instalado en la máquina donde se hizo el cambio, así que hay que regenerarlos con los comandos del final de esta sección.
+- INTENTO_ACCESO por `qr` guarda `invitacion_id`, `invitado_nombre` y `solicitante_id`, con `persona_id` en `null` (el invitado no es una persona registrada). Nunca guarda el código QR.
 
 ![Diagrama ER](er/diagrama_er_v1.png)
 
@@ -607,6 +608,14 @@ erDiagram
     TERRENO ||--o{ OPERADOR_TERRENO : es_operado
     CREDENCIAL |o--o{ INTENTO_ACCESO : utilizada
     PUNTO_ACCESO ||--o{ DISPOSITIVO : tiene_lector
+    PERSONA ||--o{ INVITACION : solicita
+    PUNTO_ACCESO ||--o{ INVITACION : admite_invitado
+    USUARIO |o--o{ INVITACION : revoca
+    INVITACION |o--o{ INTENTO_ACCESO : canjeada
+    PERSONA |o--o{ INTENTO_ACCESO : invita
+    TERRENO ||--o{ REGISTRO_DURACION : audita
+    INVITACION |o--o{ REGISTRO_DURACION : ajustada
+    USUARIO ||--o{ REGISTRO_DURACION : cambia
 
     USUARIO {
         int id PK
@@ -629,6 +638,7 @@ erDiagram
         string nombre
         string direccion
         int administrador_id FK
+        int duracion_invitacion_minutos "1 a 1440, 30 por defecto"
     }
     VIVIENDA {
         int id PK
@@ -699,6 +709,32 @@ erDiagram
         string uid_recibido "null"
         string estado_dispositivo "null"
         string contexto_proximidad "null"
+        int invitacion_id FK "null"
+        string invitado_nombre "null"
+        int solicitante_id FK "null"
+    }
+    INVITACION {
+        int id PK
+        int solicitante_id FK
+        string nombre_invitado
+        int punto_acceso_id FK
+        string codigo UK "secreto, no va al historial"
+        datetime emitida_en
+        int duracion_minutos
+        datetime vence_en
+        string estado
+        datetime utilizada_en "null"
+        datetime revocada_en "null"
+        int revocada_por_id FK "null"
+    }
+    REGISTRO_DURACION {
+        int id PK
+        int terreno_id FK
+        int invitacion_id FK "null"
+        int usuario_id FK
+        int valor_anterior
+        int valor_nuevo
+        datetime fecha
     }
 ```
 
@@ -718,6 +754,14 @@ erDiagram
 | Persona posee Credencial | Persona 0..N credenciales; Credencial exactamente 1 persona | Una persona puede tener varias tarjetas (por ejemplo, una nueva tras perder otra) |
 | Credencial utilizada en IntentoAcceso | Credencial 0..N intentos; Intento 0..1 credencial | Los intentos por móvil no usan credencial |
 | PuntoAcceso tiene Dispositivo | PuntoAcceso 0..N lectores; Dispositivo exactamente 1 punto | El lector decide en su punto; `PROTECT` impide borrar un punto con lectores |
+| Persona solicita Invitacion | Persona 0..N invitaciones; Invitacion exactamente 1 solicitante | `PROTECT`: no se borra a quien invitó mientras existan sus invitaciones |
+| PuntoAcceso admite Invitacion | PuntoAcceso 0..N invitaciones; Invitacion exactamente 1 punto | La invitación solo sirve en el acceso para el que se emitió |
+| Usuario revoca Invitacion | Usuario 0..N; Invitacion 0..1 revocador | Queda quién revocó, solo si fue revocada |
+| Invitacion canjeada en IntentoAcceso | Invitacion 0..N intentos; Intento 0..1 invitación | Se registran el canje válido y los reintentos rechazados; un código desconocido no tiene invitación |
+| Persona invita en IntentoAcceso | Persona 0..N; Intento 0..1 solicitante | Copia del solicitante para que vea en su historial los ingresos de sus invitados |
+| Terreno audita RegistroDuracion | Terreno 0..N registros; Registro exactamente 1 terreno | Todo cambio de duración pertenece a un terreno |
+| Invitacion ajustada en RegistroDuracion | Invitacion 0..N; Registro 0..1 invitación | `null` cuando lo que cambió es la duración predeterminada del terreno |
+| Usuario cambia RegistroDuracion | Usuario 0..N; Registro exactamente 1 usuario | Auditoría: quién cambió el valor |
 
 Para regenerar las imágenes desde el DOT se necesita Graphviz (`dot`):
 
