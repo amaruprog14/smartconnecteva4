@@ -1,4 +1,4 @@
-# SmartConnect · Evaluación 4 · Control de accesos con historial, paginación y ordenamiento
+# SmartConnect · Evaluación 4 · Control de accesos con historial, paginación, ordenamiento e invitaciones QR
 
 API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.2, Django REST Framework 3.16, Simple JWT y SQLite.
 
@@ -12,15 +12,16 @@ API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.
 | Asignar personas a viviendas (entrega 2) | `POST /api/viviendas/{id}/participaciones/` (sección 9) |
 | Login JWT con renovación y permisos por alcance (entrega 2) | `POST /api/token/`, `POST /api/token/refresh/` y `config/permissions.py` |
 | **Control de accesos** | `POST /api/accesos/movil/` (alias `POST /api/intentos-acceso/`): registra un intento por móvil y decide si se permite (sección 10) |
-| **Historial (Clase 4)** | `GET /api/intentos-acceso/` con alcance, filtros, orden y paginación (sección 11) |
+| **Historial (Clase 4)** | `GET /api/intentos-acceso/` con alcance, filtros, orden y paginación (sección 12) |
 | **Paginación y ordenamiento (Evaluación 4)** | Todos los listados: `page`, `page_size` y `ordering`, con desempate por `id` (sección 7) |
 | **Semillas (Clase 4)** | `manage.py seed_demo`: unos 100 registros por tabla maestra con su historial (sección 3) |
 | **Operador de terreno (Evaluación 4)** | `OperadorTerreno`: consulta personas, terreno, viviendas, puntos e historial de su terreno, sin modificar nada; cuenta de demo `olga` (sección 8) |
 | **Acceso por UID (Evaluación 4)** | `POST /api/accesos/uid/` desde un lector autenticado con `X-Dispositivo-Clave` (sección 10) |
 | Medios de acceso (Evaluación 4) | `medio` = `uid`, `movil` o `qr`; credenciales `ACTIVA`, `BLOQUEADA` o `REVOCADA`; `motivo_descripcion` en la respuesta (sección 10) |
-| ER actualizado | Carpeta [`er/`](er/) y sección 12 |
-| Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (149 peticiones) |
-| Configuración y despliegue | Variables de entorno en `.env` ([`.env.example`](.env.example)) y guía de AWS en [`despliegue/`](despliegue/GUIA_AWS.md) (sección 20) |
+| **Invitación configurable con QR (Evaluación 4)** | `POST /api/invitaciones/`, QR en PNG, revocación, duración por terreno y por invitación con auditoría (`/api/registros-duracion/`) y canje público `POST /api/accesos/invitacion/` de un solo uso, también con canjes simultáneos (sección 11) |
+| ER actualizado | Carpeta [`er/`](er/) y sección 13 |
+| Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (185 peticiones) |
+| Configuración y despliegue | Variables de entorno en `.env` ([`.env.example`](.env.example)) y guía de AWS en [`despliegue/`](despliegue/GUIA_AWS.md) (sección 21) |
 
 | Integrante | Responsabilidades |
 | --- | --- |
@@ -91,9 +92,9 @@ python manage.py runserver
 
 ### Qué hace cada comando
 
-1. `cp .env.example .env` (o `Copy-Item` en PowerShell) crea la configuración local con `DEBUG=True`. **Es obligatorio:** sin `.env`, el proyecto arranca con `DEBUG=False` y se detiene con `ImproperlyConfigured: Falta SECRET_KEY` (sección 20). El `.env` no se sube al repositorio.
+1. `cp .env.example .env` (o `Copy-Item` en PowerShell) crea la configuración local con `DEBUG=True`. **Es obligatorio:** sin `.env`, el proyecto arranca con `DEBUG=False` y se detiene con `ImproperlyConfigured: Falta SECRET_KEY` (sección 21). El `.env` no se sube al repositorio.
 2. `python -m venv .venv` crea un entorno de paquetes propio del proyecto.
-3. `pip install -r requirements.txt` instala Django, DRF, Simple JWT y los paquetes de configuración y despliegue (python-dotenv, dj-database-url, whitenoise y gunicorn).
+3. `pip install -r requirements.txt` instala Django, DRF, Simple JWT y los paquetes de configuración y despliegue (python-dotenv, dj-database-url, whitenoise y gunicorn) y `qrcode[pil]`, que genera la imagen PNG del QR.
 4. `migrate` aplica las migraciones y crea o actualiza `db.sqlite3`.
 5. `seed_demo` carga los datos de prueba (ver más abajo).
 6. `runserver` inicia la API en `http://127.0.0.1:8000`. La terminal queda ocupada; se detiene con `Ctrl+C`.
@@ -103,20 +104,21 @@ A partir de aquí, los comandos del README se escriben como `python manage.py ..
 
 | Comando | Qué carga |
 | --- | --- |
-| `manage.py cargar_demo` | Las cuentas de la sección 4 y los escenarios base: 7 personas, 3 terrenos, 3 viviendas, 5 puntos de acceso, 1 trabajador, 4 autorizaciones, 7 credenciales (RFID-0001 a RFID-0006, activas, y RFID-9002, la tarjeta anterior de Diego, bloqueada), 2 lectores, 1 operadora y un historial base de 16 intentos con fechas fijas. Basta para la mayoría de los tests |
-| `manage.py seed_demo` | Ejecuta `cargar_demo` y agrega datos ficticios masivos hasta unos 100 registros por tabla maestra |
+| `manage.py cargar_demo` | Las cuentas de la sección 4 y los escenarios base: 7 personas, 3 terrenos, 3 viviendas, 5 puntos de acceso, 1 trabajador, 4 autorizaciones, 7 credenciales (RFID-0001 a RFID-0006, activas, y RFID-9002, la tarjeta anterior de Diego, bloqueada), 2 lectores, 1 operadora, 3 invitaciones de Diego (vigente, vencida y revocada) y un historial base de 16 intentos con fechas fijas. Basta para la mayoría de los tests |
+| `manage.py seed_demo` | Ejecuta `cargar_demo` y agrega datos ficticios masivos hasta unos 100 registros por tabla maestra, más invitaciones e intentos `qr` en terrenos TER-S |
 
 Conteos después de `seed_demo` (iguales en la primera y en la segunda ejecución):
 
-| Usuarios | Personas | Terrenos | Viviendas | Participaciones | Puntos de acceso | Trabajadores | Autorizaciones | Credenciales | Intentos | Dispositivos | Operadores |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 6 | 101 | 95 | 100 | 179 | 105 | 31 | 222 | 97 | 300 | 2 | 1 |
+| Usuarios | Personas | Terrenos | Viviendas | Participaciones | Puntos de acceso | Trabajadores | Autorizaciones | Credenciales | Intentos | Dispositivos | Operadores | Invitaciones | Registros de duración |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 101 | 95 | 100 | 179 | 105 | 31 | 222 | 97 | 309 | 2 | 1 | 10 | 0 |
 
 - **Datos ficticios reconocibles:** nombres y apellidos chilenos comunes combinados, emails `@example.com`, direcciones "Pasaje Ficticio" y códigos estables (`PER-S001`…, `TER-S001`…).
 - **Relaciones válidas:** cada terreno tiene administrador y un portón común. Cada vivienda está en su terreno, con un `PROPIETARIO_ADMIN` y de 0 a 2 personas más, y las puertas de vivienda están en el terreno de su vivienda. Las autorizaciones son de residentes (portón de su terreno y puerta de su vivienda) y de trabajadores (portón de su terreno). Algunas están inactivas, vencieron el 31 de octubre o empiezan el 15 de noviembre.
 - **Credenciales:** casi una por persona, con uid estable (`RFID-0001`…): 87 activas, 6 bloqueadas (una es RFID-9002 de Diego) y 4 revocadas. Las de la demo se restablecen en cada ejecución (RFID-0002 de Diego siempre queda `ACTIVA`); las masivas se crean con `get_or_create` y sin usar el generador aleatorio, así que no cambian los demás datos ni sus ids. No participan en el historial sembrado, que es por móvil.
 - **Lectores:** Lector Porton principal y Lector Puerta peatonal, en TER-001. Su clave sale de `DISPOSITIVO_CLAVE_DEMO` (sección 10).
-- **Historial coherente:** los intentos tienen fechas fijas entre el 1 de octubre y el 30 de noviembre de 2026 (hora de Chile). Son por móvil (`medio=movil`, `contexto_proximidad="simulada"`) y su resultado se calcula con `decidir_acceso()`, la misma regla que usa la API. Ana ve más de 25 intentos de sus terrenos y Diego tiene más de 10 propios, así que ambos historiales tienen varias páginas.
+- **Invitaciones:** 3 de Diego en TER-001 (`cargar_demo`) y 7 en terrenos TER-S con 9 intentos `qr` (`seed_demo`). Los códigos son aleatorios, se conservan entre ejecuciones y nunca se imprimen (sección 11). Ninguna ejecución crea registros de duración: solo los crea la API.
+- **Historial coherente:** los intentos tienen fechas fijas entre el 1 de octubre y el 30 de noviembre de 2026 (hora de Chile). Hay 300 por móvil (`medio=movil`, `contexto_proximidad="simulada"`), cuyo resultado se calcula con `decidir_acceso()`, la misma regla que usa la API, y 9 por `qr` en terrenos TER-S (sección 11). Ana ve más de 25 intentos de sus terrenos y Diego tiene más de 10 propios, así que ambos historiales tienen varias páginas.
 - **Idempotente:** usa `random.Random` con semilla fija y `update_or_create` sobre claves estables, así que repetirlo no cambia ningún conteo. Al final imprime una tabla de conteos y los casos de prueba con los `id` reales de los puntos de TER-001.
 - **Volver a cero:** `flush` borra todos los datos (también las cuentas) y `seed_demo` los vuelve a crear:
 
@@ -131,13 +133,13 @@ Las migraciones vienen incluidas. Al modificar modelos se ejecuta `manage.py mak
 
 ## 4. Cuentas y escenarios de prueba
 
-Todas las cuentas usan la contraseña **`Demo1234!`**. Es solo para localhost: es el valor por defecto de `SEED_CLAVE_DEMO` con `DEBUG=True`. En el servidor, `SEED_CLAVE_DEMO` es obligatoria y distinta (sección 20).
+Todas las cuentas usan la contraseña **`Demo1234!`**. Es solo para localhost: es el valor por defecto de `SEED_CLAVE_DEMO` con `DEBUG=True`. En el servidor, `SEED_CLAVE_DEMO` es obligatoria y distinta (sección 21).
 
 | Usuario | Persona | Escenario |
 | --- | --- | --- |
 | `staff` | (sin persona) | `is_staff`: acceso completo a los maestros y a todo el historial. Asigna cualquier rol, es el único que asigna `PROPIETARIO_ADMIN` y el único que cambia administradores. No puede registrar intentos (403) porque no tiene persona. También entra a `/admin/` |
-| `ana` | Ana Rojas (PER-001) | Administra TER-001 y TER-002: ve el historial de los puntos de sus terrenos |
-| `diego` | Diego Soto (PER-002) | Residente: único `PROPIETARIO_ADMIN` de Casa 1 (TER-001); además administra TER-003 y arrienda Casa 5. Está autorizado en Porton principal y en Puerta Casa 1, **no** en Puerta peatonal. También está autorizado en el Porton de servicio, que está inactivo |
+| `ana` | Ana Rojas (PER-001) | Administra TER-001 y TER-002: ve el historial de los puntos de sus terrenos, invita a cualquiera de sus puntos, ve las invitaciones de sus terrenos y es quien cambia su duración |
+| `diego` | Diego Soto (PER-002) | Residente: único `PROPIETARIO_ADMIN` de Casa 1 (TER-001); además administra TER-003 y arrienda Casa 5. Está autorizado en Porton principal y en Puerta Casa 1, **no** en Puerta peatonal. También está autorizado en el Porton de servicio, que está inactivo. Como `PROPIETARIO_ADMIN` autorizado, puede invitar al Porton principal |
 | `sofia` | Sofia Vidal (PER-005) | Sin terrenos, viviendas ni autorizaciones: listados vacíos, 403 al escribir y DENEGADO al intentar abrir |
 | `tomas` | Tomas Muñoz (PER-006) | Trabajador (conserje) de TER-001 sin vivienda, autorizado en Porton principal |
 | `olga` | Olga Reyes (PER-007) | Operadora de TER-001: ve las personas vinculadas a TER-001 (Ana, Diego, Carla, Pedro, Tomas y ella), el terreno, Casa 1, sus 4 puntos y su historial (46 intentos tras `seed_demo`). Crear, editar o borrar en TER-001 responde 403. No tiene credencial |
@@ -176,10 +178,10 @@ La interfaz web de DRF en el navegador no envía el token, por lo que ahí respo
 
 1. Ejecutar `migrate` y `seed_demo`, y dejar `runserver` abierto. La carpeta 13 necesita los datos de `seed_demo`: con solo `cargar_demo` no hay página 2.
 2. En Apidog: `Settings > Import Data` (o la importación del proyecto), elegir **Postman** y subir `apidog/SmartConnect.postman_collection.json` (formato v2.1).
-3. Revisar las variables importadas: `base_url` debe ser `http://127.0.0.1:8000`. Se usa el servidor local real, no una URL de Mock. Completar `usuario` con `staff` y `clave_demo` con la clave de la sección 4: las colecciones no guardan contraseñas ni tokens, y esas variables vienen vacías. El login de staff usa `{{usuario}}` y todos los logins usan `{{clave_demo}}`. Para la carpeta 15, completar `clave_dispositivo` con la clave del Lector Porton principal (sección 10; con el `.env` de ejemplo, `clave-ficticia-del-dispositivo-principal`); también viene vacía. La colección compacta `apidog/SmartConnect.presentacion.postman_collection.json` usa las mismas tres variables.
+3. Revisar las variables importadas: `base_url` debe ser `http://127.0.0.1:8000`. Se usa el servidor local real, no una URL de Mock. Completar `usuario` con `staff` y `clave_demo` con la clave de la sección 4: las colecciones no guardan contraseñas ni tokens, y esas variables vienen vacías. El login de staff usa `{{usuario}}` y todos los logins usan `{{clave_demo}}`. Para las carpetas 15 y 17, completar `clave_dispositivo` con la clave del Lector Porton principal (sección 10; con el `.env` de ejemplo, `clave-ficticia-del-dispositivo-principal`); también viene vacía. Las variables de las invitaciones (`invitacion_id`, `codigo_qr`, `codigo_qr2`, `codigo_qr_obligatoria`, `codigo_qr_vencida`, etc.) vienen vacías y los scripts las llenan durante la ejecución: el archivo nunca guarda un código QR. La colección compacta `apidog/SmartConnect.presentacion.postman_collection.json` usa las mismas tres variables.
 4. Ejecutar las carpetas en orden. Cada descripción indica el estado esperado (`Estado esperado: 201.`). Los scripts también comprueban los campos clave, como `resultado` y `motivo`.
 
-La colección tiene 149 peticiones. Todos los listados vienen paginados, así que los scripts leen `results` y `count`:
+La colección tiene 185 peticiones. Todos los listados vienen paginados, así que los scripts leen `results` y `count`:
 
 | Carpeta | Qué demuestra | Estados |
 | --- | --- | --- |
@@ -198,9 +200,12 @@ La colección tiene 149 peticiones. Todos los listados vienen paginados, así qu
 | 13. Paginación y ordenamiento | Personas en páginas 1 y 2, puntos de acceso en la página 2, una página inexistente (404), `page` con `?nombre=rojas`, terrenos con `?ordering=nombre` y `?ordering=-nombre`, `page_size=5`, el historial de Diego en orden ascendente y un campo de orden no permitido (400). Requiere `seed_demo` | 200, 400, 404 |
 | 15. Acceso por UID | Con `X-Dispositivo-Clave` del Lector Porton principal: Diego (RFID-0002) y Tomas (RFID-0006) PERMITIDO; la tarjeta bloqueada de Diego (`CREDENCIAL_INACTIVA`), Sofia sin permiso y un uid desconocido DENEGADO; 401 sin clave y con el JWT de Diego; 400 con un acceso que no es el del lector; Ana ve los intentos por uid en el historial | 200, 201, 400, 401 |
 | 16. Operador de terreno | Login de `olga`; ve solo TER-001, sus viviendas, sus 4 puntos, el historial de TER-001 y las personas vinculadas (sin Sofia); 403 al editar el terreno, crear un punto y borrar una vivienda | 200, 403 |
+| 17. Pruebas obligatorias de acceso | Las 6 pruebas de la pauta seguidas: UID permitido (RFID-0002) y denegado (RFID-9002 bloqueada), móvil permitido (Diego en Porton principal) y denegado (Puerta peatonal), y QR permitido (canje de una invitación nueva de Diego) y denegado (el mismo código otra vez, `INVITACION_UTILIZADA`) | 201 |
+| 18. Invitaciones QR | Diego crea una invitación de 30 minutos (la duración del terreno); 400 si el cliente envía `duracion_minutos`; Sofia no puede invitar (403); Ana cambia el predeterminado de TER-001 a 45 y la siguiente invitación sale con 45 mientras la primera sigue en 30; Ana ajusta la primera a 60; Diego no puede ajustarla (403); 0 y 1441 (400); la auditoría de duraciones; el QR en PNG; canjes en un acceso distinto (`ACCESO_INCORRECTO`, no la consume), en el correcto (PERMITIDO), reutilizado, de una revocada y de una vencida (DENEGADO); 409 al ajustar una utilizada y al revocar dos veces; 400 con un body inválido; Diego ve en su historial los intentos de sus invitados; y TER-001 vuelve a 30 minutos | 200, 201, 400, 403, 409 |
+| 19. Invitaciones: paginación y ordenamiento | Las invitaciones de Diego en páginas de 2 y ordenadas por `vence_en` ascendente y descendente | 200 |
 | 14. Info y errores | `GET /api/info/` sin token, nombre de dos caracteres (400) y ruta inexistente en JSON (404) | 200, 400, 404 |
 
-Las carpetas 1 a 8 dejan los datos como estaban. Los intentos de las carpetas 9 y 15 (5 y 5) quedan registrados: el historial solo crece y no se borra.
+Las carpetas 1 a 8 dejan los datos como estaban. Los intentos de las carpetas 9, 15, 17 y 18 (5, 5, 6 y 5) quedan registrados: el historial solo crece y no se borra. Las carpetas 17 y 18 crean 3 invitaciones (quedan utilizadas o revocadas) y 3 registros de duración (45, 60 y la vuelta a 30), y dejan TER-001 otra vez en 30 minutos. La colección hace 8 canjes, por debajo del límite de 10 por minuto: si se repite en menos de un minuto, esperar antes de volver a correr las carpetas 17 y 18 (si no, 429).
 
 Si la versión de Apidog no conserva los scripts o las variables al importar, se copian manualmente los tokens y los `id` de las respuestas a las variables del entorno. En los cuerpos JSON, los `id` se envían como números.
 
@@ -229,10 +234,15 @@ Si la versión de Apidog no conserva los scripts o las variables al importar, se
 | `POST /api/accesos/movil/` | Acceso por móvil: registra un intento y decide (sección 10) | No es un listado | No se pagina |
 | `POST /api/intentos-acceso/` | Alias de `POST /api/accesos/movil/` (mismo código y respuestas) | No es un listado | No se pagina |
 | `POST /api/accesos/uid/` | Acceso por UID desde un lector: autentica con `X-Dispositivo-Clave`, no con JWT (sección 10) | No es un listado | No se pagina |
-| `GET /api/intentos-acceso/` y `GET /api/intentos-acceso/{id}/` | Historial (sección 11). Sin PUT, PATCH ni DELETE: 405 | `persona`, `acceso` y `terreno` (ids), `resultado=permitido\|denegado`, `fecha_desde` y `fecha_hasta` (`AAAA-MM-DD`) | Sí (ver la tabla de paginación y ordenamiento) |
+| `GET /api/intentos-acceso/` y `GET /api/intentos-acceso/{id}/` | Historial (sección 12). Sin PUT, PATCH ni DELETE: 405 | `persona`, `acceso` y `terreno` (ids), `resultado=permitido\|denegado`, `fecha_desde` y `fecha_hasta` (`AAAA-MM-DD`) | Sí (ver la tabla de paginación y ordenamiento) |
 | `GET /api/trabajadores-terreno/` y `/api/trabajadores-terreno/{id}/` | Consulta de trabajadores (solo lectura) | `terreno` (id), `persona` (id) | Sí (ver la tabla de paginación y ordenamiento) |
 | `GET /api/autorizaciones-acceso/` y `/api/autorizaciones-acceso/{id}/` | Consulta de autorizaciones (solo lectura), con `vigente` | `persona`, `acceso` y `terreno` (ids), `activa=true\|false` | Sí (ver la tabla de paginación y ordenamiento) |
 | `GET /api/credenciales/` y `/api/credenciales/{id}/` | Consulta de credenciales (solo lectura) | `estado` (`ACTIVA`, `BLOQUEADA` o `REVOCADA`) | Sí (ver la tabla de paginación y ordenamiento) |
+| `GET, POST /api/invitaciones/` y `GET /api/invitaciones/{id}/` | Invitaciones con QR: crear, listar y ver (sección 11) | `estado` (`VIGENTE`, `UTILIZADA`, `REVOCADA` o `VENCIDA`), `acceso` (id) | Sí (ver la tabla de paginación y ordenamiento) |
+| `GET /api/invitaciones/{id}/qr/`, `POST /api/invitaciones/{id}/revocar/` y `PATCH /api/invitaciones/{id}/duracion/` | Imagen PNG del QR, revocar y ajustar la duración (sección 11) | No es un listado | No se pagina |
+| `PATCH /api/terrenos/{id}/duracion-invitaciones/` | Duración predeterminada de las invitaciones del terreno (sección 11) | No es un listado | No se pagina |
+| `GET /api/registros-duracion/` | Auditoría de los cambios de duración, solo lectura (sección 11) | `terreno` e `invitacion` (ids) | Sí (ver la tabla de paginación y ordenamiento) |
+| `POST /api/accesos/invitacion/` | Canje **público** del QR, sin JWT y limitado por IP (sección 11) | No es un listado | No se pagina |
 
 ### Filtros de los listados
 
@@ -254,6 +264,8 @@ Todos los listados aceptan filtros por query param, con las mismas reglas:
 | Trabajadores | `/api/trabajadores-terreno/?terreno=1` |
 | Autorizaciones | `/api/autorizaciones-acceso/?acceso=1&activa=true` |
 | Credenciales | `/api/credenciales/?estado=BLOQUEADA` |
+| Invitaciones | `/api/invitaciones/?estado=vencida&acceso=1` |
+| Registros de duración | `/api/registros-duracion/?terreno=1` |
 
 Los ids de los ejemplos son los de una BD recién sembrada con `seed_demo`: TER-001 = 1, Ana = 1, Casa 1 = 1 y Porton principal = 1.
 
@@ -278,6 +290,8 @@ Los ids de los ejemplos son los de una BD recién sembrada con `seed_demo`: TER-
 | `/api/trabajadores-terreno/` | 10 | Sí, `page_size` hasta 100 | `funcion`, `persona`, `id` | `id` |
 | `/api/autorizaciones-acceso/` | 10 | Sí, `page_size` hasta 100 | `persona`, `punto_acceso`, `id` | `id` |
 | `/api/credenciales/` | 10 | Sí, `page_size` hasta 100 | `uid`, `estado`, `id` | `uid` |
+| `/api/invitaciones/` | 10 | Sí, `page_size` hasta 100 | `emitida_en`, `vence_en`, `estado`, `id` | `-emitida_en` (de la más reciente a la más antigua) |
+| `/api/registros-duracion/` | 10 | Sí, `page_size` hasta 100 | `fecha`, `id` | `-fecha` |
 
 Reglas:
 - **Orden de aplicación:** alcance (lo que la cuenta puede ver) → filtros → orden → página. El alcance va siempre primero, así que filtrar, ordenar o pedir otra página nunca muestra algo ajeno. En las participaciones, quien no participa en la vivienda recibe 403 aunque el `ordering` también sea inválido.
@@ -326,10 +340,10 @@ Reglas de datos:
 - `Persona.codigo` y `Persona.email` son únicos. El identificador de la vivienda es único dentro de su terreno.
 - Si un punto de acceso tiene vivienda, debe ser del mismo terreno (400). No se puede mover a otro terreno una vivienda con puntos (400).
 - `PROTECT` impide eliminar varios registros y responde **409** con un mensaje que explica el motivo:
-  - una persona que administra terrenos, que tiene intentos en el historial o que tiene credenciales;
+  - una persona que administra terrenos, que tiene intentos en el historial, credenciales o invitaciones;
   - un terreno con viviendas, puntos o trabajadores;
   - una vivienda con puntos o participaciones;
-  - un punto con intentos: se desactiva con `activo=false` en vez de borrarlo.
+  - un punto con intentos o invitaciones: se desactiva con `activo=false` en vez de borrarlo.
 - Eliminar una persona borra sus participaciones, trabajos y autorizaciones (`CASCADE`). No se puede eliminar (409) si es el único `PROPIETARIO_ADMIN` activo de una vivienda o si tiene intentos. Eliminar un punto borra sus autorizaciones.
 - Hay una sola autorización por persona y punto, y `valida_desde` no puede ser posterior a `valida_hasta`.
 - Los ids en query params deben ser números; cualquier otro valor responde 400.
@@ -348,6 +362,8 @@ JWT identifica la cuenta. Los permisos deciden qué puede hacer según su víncu
 | Intentos de acceso | Los propios y los de los terrenos que administra u opera | Igual que listar | Cualquier cuenta con persona | Nadie (405) | Nadie (405) |
 | Trabajadores y autorizaciones | Los propios y los de los terrenos que administra | Igual que listar | Nadie (405) | Nadie (405) | Nadie (405) |
 | Credenciales | Solo las propias | Igual que listar | Nadie (405) | Nadie (405) | Nadie (405) |
+| Invitaciones | Las que pidió y las de los terrenos que administra (staff: todas, sin `codigo_qr`) | Igual que listar | Administrador del terreno o `PROPIETARIO_ADMIN` autorizado en el punto | Duración: administrador del terreno. Revocar y QR: solicitante o administrador | Nadie (405): se revoca |
+| Duración del terreno y registros de duración | Los registros de los terrenos que administra | — | — | Duración del terreno: su administrador o staff | Nadie |
 
 - `is_staff` tiene acceso completo a los maestros y a todo el historial.
 - Sin token: **401**. Con token, pero fuera del alcance: **403** con un `detail` que explica el motivo.
@@ -361,7 +377,7 @@ JWT identifica la cuenta. Los permisos deciden qué puede hacer según su víncu
   - el terreno, sus viviendas y sus puntos de acceso;
   - el historial de esos puntos, de cualquier persona y medio.
 - **No puede crear, editar ni borrar** nada de ese terreno: **403**, con el mensaje "Como operador de este terreno solo puedes consultar...". Sí puede editar su propia persona, como cualquier cuenta.
-- No amplía otras consultas: trabajadores, autorizaciones, credenciales y participaciones siguen con sus reglas.
+- No amplía otras consultas: trabajadores, autorizaciones, credenciales, participaciones, invitaciones y registros de duración siguen con sus reglas. El operador no invita ni ve invitaciones de su terreno.
 - Está integrado en las funciones de alcance de `config/permissions.py` (`filtrar_personas`, `filtrar_terrenos`, `filtrar_viviendas`, `filtrar_puntos_acceso` y `filtrar_intentos`) y en los permisos de detalle, así que filtros, orden y paginación lo respetan.
 - Con `activo=false` vuelve al alcance de una cuenta normal.
 
@@ -392,13 +408,13 @@ Cada intento registra su **medio**:
 | --- | --- | --- | --- |
 | `movil` | La app, con el JWT de la persona | `POST /api/accesos/movil/` (alias: `POST /api/intentos-acceso/`) | Implementado |
 | `uid` | Un lector de tarjetas o llaveros (`Dispositivo`), con su clave | `POST /api/accesos/uid/` | Implementado |
-| `qr` | — | — | Reservado: no hay ruta que lo registre |
+| `qr` | El lector de QR o la app del portón, sin cuenta (el invitado no tiene una) | `POST /api/accesos/invitacion/` | Implementado (sección 11) |
 
 Los intentos anteriores se migraron: `APP` pasó a `movil` y `RFID` a `uid` (migración `accesos/0006_medios_y_estados`).
 
 ### Acceso por móvil
 
-Simula que una persona pide abrir un punto de acceso desde la app. El cliente envía **solo** el punto; el servidor calcula todo lo demás. La ruta oficial es `POST /api/accesos/movil/`. `POST /api/intentos-acceso/` queda como **alias** y delega en el mismo código (`accesos/operaciones.py`), así que responde lo mismo. `GET /api/intentos-acceso/` sigue siendo el historial (sección 11).
+Simula que una persona pide abrir un punto de acceso desde la app. El cliente envía **solo** el punto; el servidor calcula todo lo demás. La ruta oficial es `POST /api/accesos/movil/`. `POST /api/intentos-acceso/` queda como **alias** y delega en el mismo código (`accesos/operaciones.py`), así que responde lo mismo. `GET /api/intentos-acceso/` sigue siendo el historial (sección 12).
 
 ```http
 POST /api/accesos/movil/
@@ -452,7 +468,7 @@ La decisión la toma `decidir_acceso(persona, punto, ahora)` en `accesos/reglas.
 | 4 | La fecha está fuera de `valida_desde` / `valida_hasta` (una fecha vacía no limita) | DENEGADO | `AUTORIZACION_FUERA_DE_VIGENCIA` | Autorización fuera de su vigencia |
 | 5 | En otro caso | PERMITIDO | `AUTORIZADO` | Autorización vigente |
 
-Los motivos `CREDENCIAL_DESCONOCIDA` ("Credencial desconocida") y `CREDENCIAL_INACTIVA` ("Credencial bloqueada o revocada") son del medio `uid` (sección siguiente).
+Los motivos `CREDENCIAL_DESCONOCIDA` ("Credencial desconocida") y `CREDENCIAL_INACTIVA` ("Credencial bloqueada o revocada") son del medio `uid` (sección siguiente), y los de las invitaciones son del medio `qr`. La tabla completa de motivos está en la sección 11.
 
 Vivir en una vivienda o trabajar en un terreno no basta para abrir: lo que cuenta es la autorización del punto. Por eso Tomas (trabajador sin vivienda) entra por el Porton principal y Diego (residente) no entra por la Puerta peatonal.
 
@@ -533,7 +549,274 @@ Todos responden **201** y quedan en el historial con `medio=uid`, `credencial`, 
 | Sin `X-Dispositivo-Clave`, o con el JWT de Diego | 401 |
 | `{"uid": "RFID-0002", "acceso": <id de Puerta peatonal>}` | 400 |
 
-## 11. Historial: `GET /api/intentos-acceso/`
+## 11. Invitaciones con QR
+
+Una persona autorizada invita a alguien que no tiene cuenta. La invitación sirve para **un solo acceso** y durante un tiempo limitado: el invitado muestra el QR en el punto de acceso y el canje lo deja entrar una sola vez. El servicio está en `accesos/invitaciones.py` y las vistas en `accesos/views.py`.
+
+### Reglas de la invitación
+
+- **Quién invita** (`puede_invitar`):
+  - el administrador del terreno del punto;
+  - o un `PROPIETARIO_ADMIN` **activo** de una vivienda de ese terreno que tenga una autorización **vigente** para ese mismo punto. Solo invita a donde él mismo puede entrar.
+  - Nadie más: ni un arrendatario, ni un trabajador, ni el operador, ni el staff sin persona.
+- **Qué envía el cliente:** solo `nombre_invitado` (de 3 a 100 caracteres) y `acceso`. Todo lo demás lo calcula el servidor: `solicitante` (la persona del JWT), `duracion_minutos`, `emitida_en`, `vence_en`, `estado` y el código. Si el body trae uno de esos campos, responde **400**.
+- **Duración:** la de una invitación nueva es `Terreno.duracion_invitacion_minutos`, que vale 30 por defecto y puede ir de 1 a 1440 minutos (24 horas). Además, `vence_en = emitida_en + duracion_minutos`.
+- **Código:** se genera con `secrets.token_urlsafe(32)`, que da 43 caracteres aleatorios, y es único.
+  - Solo lo ven el solicitante y el administrador del terreno, en `codigo_qr` y en el PNG de `/qr/`. El staff ve la invitación, pero con `codigo_qr: null`.
+  - **Nunca** se guarda en el historial, nunca se imprime en la terminal (tampoco en las semillas) y no aparece en Django Admin.
+  - El PNG se entrega con `Cache-Control: no-store`.
+- **Estados:** `VIGENTE`, `UTILIZADA` y `REVOCADA` se guardan. `VENCIDA` no se guarda: es una `VIGENTE` cuyo `vence_en` ya pasó.
+  - `estado` muestra lo guardado y `estado_efectivo` lo que vale ahora, con `VENCIDA`.
+  - `?estado=vencida` y `?estado=vigente` filtran por el estado efectivo.
+- **Nunca se reactiva:** una invitación utilizada, revocada o vencida no se puede revocar, cambiar de duración ni volver a canjear. Revocar o cambiar su duración responde **409**, y canjearla responde **201** con DENEGADO.
+- **Revocar:** pueden revocar el solicitante o el administrador del terreno. Queda `revocada_en` y quién la revocó (`revocada_por`, solo en la BD y en el admin).
+- **Un solo uso, también con dos canjes a la vez:** el canje consume la invitación con un `UPDATE` condicional:
+
+  ```python
+  Invitacion.objects.filter(pk=..., estado=VIGENTE, vence_en__gt=ahora, punto_acceso=punto).update(estado=UTILIZADA, ...)
+  ```
+
+  Corre en la **misma transacción** que registra el intento. Solo uno de dos canjes simultáneos cambia la fila (actualiza 1). El otro actualiza 0, vuelve a leer y responde DENEGADO / `INVITACION_UTILIZADA`. Revocar y cambiar la duración usan el mismo `UPDATE` condicional, así que tampoco pisan un canje que ocurre al mismo tiempo.
+- **Canje público:** el invitado no tiene cuenta, así que `POST /api/accesos/invitacion/` no usa JWT.
+  - Lo limita el throttle de DRF con el alcance `canje_qr`, por IP. Al superar `CANJE_QR_THROTTLE` (10 por minuto por defecto) responde **429**.
+  - Detrás de nginx (`DEBUG=False`), `NUM_PROXIES=1` toma la IP real que agrega nginx en `X-Forwarded-For`, así que el cliente no puede falsearla.
+- **Respuesta del canje sin datos de más:**
+  - Un PERMITIDO entrega el nombre del invitado (`tipo: invitado`), el acceso y el estado de la invitación.
+  - Un DENEGADO entrega solo el resultado y el motivo: no confirma a quién pertenece un código ni para qué acceso es.
+
+### Duración y auditoría
+
+| Qué cambia | Endpoint | Quién | Efecto |
+| --- | --- | --- | --- |
+| Duración predeterminada del terreno | `PATCH /api/terrenos/{id}/duracion-invitaciones/` | El administrador del terreno o el staff | Solo afecta a las invitaciones **nuevas**; las ya emitidas conservan su duración |
+| Duración de una invitación vigente | `PATCH /api/invitaciones/{id}/duracion/` | Solo el administrador del terreno (ni el solicitante ni el staff) | Recalcula `vence_en` desde `emitida_en` y conserva el código. Si la nueva duración deja `vence_en` en el pasado, queda vencida en ese momento |
+
+- Cada cambio crea un `RegistroDuracion` con el terreno, la invitación (o `null` si es el predeterminado del terreno), el usuario, `valor_anterior`, `valor_nuevo` y la fecha.
+- Enviar el mismo valor que ya tiene el terreno responde 200 con `"registro": null` y no audita nada.
+- `GET /api/registros-duracion/` es de solo lectura: el administrador ve los de sus terrenos y el staff todos. En Django Admin, las invitaciones y los registros también son de solo lectura.
+- `duracion_invitacion_minutos` no se puede cambiar con el `PUT`/`PATCH` normal del terreno (es de solo lectura), ni desde el admin: solo por el endpoint auditado.
+
+### Contrato de los endpoints
+
+Los ejemplos se obtuvieron sobre `seed_demo` (Diego invita al Porton principal de TER-001, `id` 1; Ana administra TER-001). Donde dice `"<secreto>"` la API entrega el código real: aquí se omite.
+
+#### `POST /api/invitaciones/` · crear
+
+- **Auth:** JWT. **Quién:** el administrador del terreno o un `PROPIETARIO_ADMIN` autorizado en el punto.
+- **Body:** `{"nombre_invitado": "Juan Perez", "acceso": 1}`
+
+**201**
+
+```json
+{
+  "id": 12,
+  "nombre_invitado": "Juan Perez",
+  "acceso": 1,
+  "acceso_nombre": "Porton principal",
+  "terreno": 1,
+  "solicitante": 2,
+  "solicitante_nombre": "Diego Soto",
+  "duracion_minutos": 30,
+  "emitida_en": "2026-12-13T13:15:17.683210-03:00",
+  "vence_en": "2026-12-13T13:45:17.683210-03:00",
+  "estado": "VIGENTE",
+  "estado_efectivo": "VIGENTE",
+  "utilizada_en": null,
+  "revocada_en": null,
+  "link_qr": "http://127.0.0.1:8000/api/invitaciones/12/qr/",
+  "codigo_qr": "<secreto>"
+}
+```
+
+Los códigos se revisan en este orden:
+
+| Código | Cuándo |
+| --- | --- |
+| **401** | Sin token |
+| **400** | Falta un campo, el nombre tiene menos de 3 caracteres, `acceso` no es entero, o el body trae otro campo. Por ejemplo, `{"..., "estado": "X"}` responde `{"detail": "Estos campos los calcula el servidor: estado. Envía solo \"nombre_invitado\" y \"acceso\"."}` |
+| **404** | El punto no existe |
+| **403** | La persona no puede invitar a ese punto. Aplica a Diego en la Puerta peatonal y a Sofia en cualquier punto |
+
+Se puede invitar a un punto inactivo: el canje responderá `ACCESO_INACTIVO`.
+
+#### `GET /api/invitaciones/` y `GET /api/invitaciones/{id}/` · listar y ver
+
+- **Auth:** JWT. **Quién:**
+  - el solicitante ve las suyas;
+  - el administrador ve las de los puntos de sus terrenos;
+  - el staff ve todas, sin `codigo_qr`;
+  - el detalle fuera de ese alcance responde **403**.
+- **Filtros:** `estado` (`VIGENTE`, `UTILIZADA`, `REVOCADA` o `VENCIDA`, según el estado efectivo, sin distinguir mayúsculas) y `acceso` (id). Un valor inválido responde **400**.
+- **Paginación y orden:** paginación global y `?ordering=` con `emitida_en`, `vence_en`, `estado` o `id`. El predeterminado es `-emitida_en`, con desempate por `id`.
+- **200:** `{"count": ..., "next": ..., "previous": ..., "results": [ <invitación como en el 201> ]}`
+- **Otros códigos:** **401** sin token y **404** si el id no existe.
+
+#### `GET /api/invitaciones/{id}/qr/` · imagen QR
+
+- **Auth:** JWT. **Quién:** el solicitante o el administrador del terreno.
+- **200:** `image/png` con `Cache-Control: no-store`. El QR contiene el `codigo_qr`.
+- **Otros códigos:** **403** a cualquier otra cuenta, incluido el staff; **401** y **404**.
+- La imagen se genera al pedirla y no se guarda.
+
+#### `POST /api/invitaciones/{id}/revocar/` · revocar
+
+- **Auth:** JWT. **Quién:** el solicitante o el administrador del terreno.
+- **Body:** vacío.
+- **200:** la invitación con `"estado": "REVOCADA"` y `revocada_en`.
+- **409:** si ya está utilizada, revocada o vencida. Por ejemplo: `{"detail": "La invitación ya fue utilizada. No se puede revocar: una invitación nunca se reactiva."}`
+- **Otros códigos:** **403**, **401** y **404**.
+
+#### `PATCH /api/invitaciones/{id}/duracion/` · ajustar la duración de una vigente
+
+- **Auth:** JWT. **Quién:** solo el administrador del terreno.
+- **Body:** `{"duracion_minutos": 60}`
+- **200:** la invitación con `"duracion_minutos": 60` y el `vence_en` recalculado desde `emitida_en`. Además se crea un `RegistroDuracion` de tipo `invitacion`.
+- **Códigos, en orden:**
+  - **403** si no es el administrador (Diego, el solicitante, recibe "Solo el administrador del terreno puede cambiar la duración de una invitación.");
+  - **400** si el valor no es un entero de 1 a 1440 (por ejemplo `0`, `1441`, `true` o un texto) o el body trae otro campo;
+  - **409** si la invitación no está vigente;
+  - **401** y **404**.
+
+#### `PATCH /api/terrenos/{id}/duracion-invitaciones/` · duración predeterminada del terreno
+
+- **Auth:** JWT. **Quién:** el administrador del terreno o el staff.
+- **Body:** `{"duracion_minutos": 45}`
+
+**200:** el terreno y el registro creado.
+
+```json
+{
+  "id": 1, "codigo": "TER-001", "nombre": "Conjunto Los Aromos", "direccion": "Calle Ficticia 100",
+  "administrador": 1, "administrador_nombre": "Ana Rojas", "duracion_invitacion_minutos": 45,
+  "registro": {"id": 2, "terreno": 1, "terreno_nombre": "Conjunto Los Aromos", "invitacion": null,
+               "tipo": "predeterminado_terreno", "usuario": "ana", "valor_anterior": 30, "valor_nuevo": 45,
+               "fecha": "2026-12-13T13:15:18.042556-03:00"}
+}
+```
+
+- Con el mismo valor que ya tiene, responde 200 con `"registro": null`.
+- **Otros códigos:** **400** con un valor inválido; **403** para cualquier otra cuenta, incluidos el operador y los residentes (a Sofia: "Solo el administrador de este terreno puede modificarlo."); **401** y **404**.
+
+#### `GET /api/registros-duracion/` · auditoría de duraciones
+
+- **Auth:** JWT. **Quién:** el administrador ve los de sus terrenos y el staff todos. Las demás cuentas reciben una lista vacía.
+- **Filtros:** `terreno` e `invitacion` (ids). **Orden:** `fecha` o `id`; el predeterminado es `-fecha`. Solo listado: no tiene detalle ni escritura.
+
+**200**
+
+```json
+{"count": 2, "next": null, "previous": null, "results": [
+  {"id": 2, "terreno": 1, "terreno_nombre": "Conjunto Los Aromos", "invitacion": null, "tipo": "predeterminado_terreno",
+   "usuario": "ana", "valor_anterior": 30, "valor_nuevo": 45, "fecha": "2026-12-13T13:15:18.042556-03:00"},
+  {"id": 1, "terreno": 1, "terreno_nombre": "Conjunto Los Aromos", "invitacion": 12, "tipo": "invitacion",
+   "usuario": "ana", "valor_anterior": 30, "valor_nuevo": 60, "fecha": "2026-12-13T13:15:18.033171-03:00"}
+]}
+```
+
+#### `POST /api/accesos/invitacion/` · canje del QR
+
+- **Auth:** **pública**, sin JWT. La cabecera `Authorization` se ignora. Limitada a `CANJE_QR_THROTTLE` por IP.
+- **Quién:** el lector de QR o la app del portón, en nombre del invitado.
+- **Body:** `{"codigo_qr": "<código leído del QR>", "acceso": 1}`
+
+**201 PERMITIDO:** la invitación queda `UTILIZADA`.
+
+```json
+{
+  "intento_id": 320,
+  "resultado": "PERMITIDO",
+  "motivo": "INVITACION_VIGENTE",
+  "motivo_descripcion": "Invitación vigente",
+  "persona": {"nombre": "Juan Perez", "tipo": "invitado"},
+  "acceso": {"id": 1, "nombre": "Porton principal"},
+  "invitacion_estado": "UTILIZADA"
+}
+```
+
+**201 DENEGADO:** solo el resultado.
+
+```json
+{"intento_id": 321, "resultado": "DENEGADO", "motivo": "INVITACION_UTILIZADA", "motivo_descripcion": "Invitación ya utilizada"}
+```
+
+| Código | Cuándo | ¿Se guarda un intento? |
+| --- | --- | --- |
+| **400** | El body no es un objeto, falta `codigo_qr` o `acceso`, `codigo_qr` tiene más de 100 caracteres, `acceso` no es entero, o hay otros campos | No |
+| **404** | El punto no existe | No |
+| **429** | Se superó el límite de canjes de esa IP | No |
+| **201** | Cualquier otro caso: PERMITIDO o DENEGADO | Sí, con `medio=qr` y `persona=null` (el invitado no es una persona registrada). Guarda `invitacion`, `invitado_nombre`, `solicitante`, el punto, la fecha, el resultado y el motivo, **nunca el código** |
+
+**Decisión del canje.** Gana la primera regla que aplica:
+
+| Orden | Condición | Resultado / motivo |
+| --- | --- | --- |
+| 1 | Ningún código coincide | DENEGADO / `CODIGO_DESCONOCIDO` (sin invitación ni solicitante) |
+| 2 | La invitación está revocada | DENEGADO / `INVITACION_REVOCADA` |
+| 3 | Ya fue utilizada | DENEGADO / `INVITACION_UTILIZADA` |
+| 4 | `vence_en` ya pasó | DENEGADO / `INVITACION_VENCIDA` |
+| 5 | El `acceso` no es el de la invitación | DENEGADO / `ACCESO_INCORRECTO`. La invitación **no** se consume: sigue sirviendo en su acceso |
+| 6 | El punto está inactivo | DENEGADO / `ACCESO_INACTIVO` (no se consume) |
+| 7 | En otro caso | PERMITIDO / `INVITACION_VIGENTE`, y la invitación pasa a `UTILIZADA` en la misma transacción |
+
+El canje no vuelve a revisar la autorización del solicitante: el derecho a invitar se comprueba al emitir.
+
+### Tabla completa de motivos
+
+`motivo_descripcion` es la etiqueta de `IntentoAcceso.Motivo`, en `accesos/models.py`.
+
+| Motivo | `motivo_descripcion` | Resultado | Medio |
+| --- | --- | --- | --- |
+| `AUTORIZADO` | Autorización vigente | PERMITIDO | `movil`, `uid` |
+| `SIN_AUTORIZACION` | Sin autorización para este acceso | DENEGADO | `movil`, `uid` |
+| `AUTORIZACION_INACTIVA` | Autorización inactiva | DENEGADO | `movil`, `uid` |
+| `AUTORIZACION_FUERA_DE_VIGENCIA` | Autorización fuera de su vigencia | DENEGADO | `movil`, `uid` |
+| `ACCESO_INACTIVO` | Acceso inactivo | DENEGADO | `movil`, `uid`, `qr` |
+| `CREDENCIAL_DESCONOCIDA` | Credencial desconocida | DENEGADO | `uid` |
+| `CREDENCIAL_INACTIVA` | Credencial bloqueada o revocada | DENEGADO | `uid` |
+| `INVITACION_VIGENTE` | Invitación vigente | PERMITIDO | `qr` |
+| `CODIGO_DESCONOCIDO` | Código de invitación desconocido | DENEGADO | `qr` |
+| `ACCESO_INCORRECTO` | La invitación es para otro acceso | DENEGADO | `qr` |
+| `INVITACION_VENCIDA` | Invitación vencida | DENEGADO | `qr` |
+| `INVITACION_REVOCADA` | Invitación revocada | DENEGADO | `qr` |
+| `INVITACION_UTILIZADA` | Invitación ya utilizada | DENEGADO | `qr` |
+
+### Datos de la demo
+
+- **`cargar_demo`:** tres invitaciones de Diego al Porton principal de TER-001, sin intentos. Se crean solo si no existen, así que cada ejecución conserva su código:
+  - Marta Diaz: vigente, emitida al cargar, por 1440 minutos;
+  - Jorge Vera: vencida el 20 de noviembre;
+  - Luis Pinto: revocada.
+- **`seed_demo`:** siete invitaciones más e intentos `qr` con fechas fijas de noviembre de 2026, solo en terrenos de la carga masiva (TER-S). Los emiten los cuatro primeros `PROPIETARIO_ADMIN` autorizados en el portón de su terreno. Hay 4 canjes permitidos y un DENEGADO de cada tipo: vencida, revocada, reutilizada, `ACCESO_INCORRECTO` y `CODIGO_DESCONOCIDO`. Ninguno toca TER-001 a TER-003, por eso Ana sigue en 46 intentos y Diego en 31.
+- Los códigos son aleatorios y no se imprimen. Para probar un canje se crea una invitación nueva (`POST /api/invitaciones/`) y se usa el `codigo_qr` de la respuesta.
+
+### Script de canje concurrente
+
+[`scripts/canje_concurrente.py`](scripts/canje_concurrente.py) envía **dos canjes simultáneos del mismo código** contra un servidor real, para demostrar que solo uno entra. Solo necesita Python 3 (usa `urllib`), sin Django ni el entorno virtual.
+
+1. Dejar `runserver` abierto con `seed_demo` cargado.
+2. Crear una invitación como Diego y copiar `id` del acceso y `codigo_qr` de la respuesta. Por ejemplo, en Apidog con la petición 158, o con `POST /api/invitaciones/` y `{"nombre_invitado": "Juan Perez", "acceso": <id del Porton principal>}`.
+3. Ejecutar:
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\canje_concurrente.py http://127.0.0.1:8000 "<codigo_qr>" <id del acceso>
+   ```
+
+   Contra AWS, se cambia la URL base por la del servidor.
+
+Los dos hilos esperan en una barrera y salen al mismo tiempo. La salida muestra cada respuesta, y el script **no imprime el código**:
+
+```text
+POST http://127.0.0.1:8000/api/accesos/invitacion/ x2 (acceso 1)
+Canje 1: HTTP 201 en 0.031 s -> {"intento_id": 322, "resultado": "PERMITIDO", "motivo": "INVITACION_VIGENTE", ...}
+Canje 2: HTTP 201 en 0.035 s -> {"intento_id": 323, "resultado": "DENEGADO", "motivo": "INVITACION_UTILIZADA", ...}
+PERMITIDOS: 1 de 2 (lo esperado es 1).
+```
+
+- El script termina con código 0 solo si hubo exactamente un PERMITIDO.
+- Cada canje cuenta para el límite de 10 por minuto.
+- La misma comprobación corre en `manage.py test`, en `accesos/test_canje_concurrente.py`: dos hilos con su propia conexión y una barrera.
+
+## 12. Historial: `GET /api/intentos-acceso/`
 
 **Quién ve qué.** El alcance se aplica siempre antes de los filtros:
 
@@ -541,8 +824,12 @@ Todos responden **201** y quedan en el historial con `medio=uid`, `credencial`, 
 | --- | --- |
 | `is_staff` | Todos los intentos |
 | Persona vinculada | Sus propios intentos y los de los puntos de los terrenos que **administra** (`Terreno.administrador`) |
+| Quien pidió una invitación | También los intentos `qr` de sus invitados (`solicitante`), en cualquier punto: así sabe si su invitado entró o si su código se intentó usar en otro acceso |
+| Operador activo | También los intentos de los puntos del terreno que opera (sección 8) |
 | `PROPIETARIO_ADMIN` de una vivienda | Solo sus propios intentos: ser `PROPIETARIO_ADMIN` de una vivienda no da acceso al historial del terreno ni al de otros residentes |
 | Cuenta sin persona | Lista vacía |
+
+Los intentos `qr` tienen `persona: null` y traen `invitacion`, `invitado_nombre` y `solicitante`. Los demás medios dejan esos tres campos en `null`. Ningún intento guarda el código QR.
 
 `GET /api/intentos-acceso/{id}/` de un intento fuera del alcance responde **403**, igual que el resto del proyecto. PUT, PATCH y DELETE responden **405** para todos: el historial no se edita ni se borra. En Django Admin también es de solo lectura.
 
@@ -566,7 +853,7 @@ Ejemplo combinado: `/api/intentos-acceso/?terreno=1&resultado=denegado&fecha_des
 
 Ejemplo: `/api/intentos-acceso/?resultado=denegado&ordering=fecha_hora&page_size=5&page=2` muestra, dentro del alcance, los denegados del más antiguo al más reciente, de a 5.
 
-## 12. Diagrama ER
+## 13. Diagrama ER
 
 El diagrama completo está en [`er/`](er/): [PNG](er/diagrama_er_v1.png), [SVG ampliable](er/diagrama_er_v1.svg), la fuente [DOT](er/diagrama_er_v1.dot) y el [archivo de draw.io](er/SmartConnect_ER_v1.drawio) con dos pestañas, **ER v1 completo** y **BD inicial implementada**.
 - Todas las tablas del diagrama están implementadas y van en azul, incluida CREDENCIAL.
@@ -773,7 +1060,7 @@ dot -Tsvg er/diagrama_er_v1.dot -o er/diagrama_er_v1.svg
 
 El último paso quita del SVG las etiquetas transparentes de las relaciones, que solo sirven para distribuir el diagrama.
 
-## 13. Cómo está organizado el código
+## 14. Cómo está organizado el código
 
 ```text
 petición → config/urls.py → views.py → config/permissions.py → serializers.py → models.py → SQLite
@@ -782,8 +1069,8 @@ petición → config/urls.py → views.py → config/permissions.py → serializ
 | Archivo | Qué contiene |
 | --- | --- |
 | `config/settings.py` | Lee la configuración del entorno y del `.env` (DEBUG, SECRET_KEY, hosts, base de datos, HTTPS); apps instaladas, whitenoise, zona horaria `America/Santiago`, JWT |
-| `config/urls.py` | Rutas de token, `api/info/`, `api/accesos/movil/`, `api/accesos/uid/` y registro de los recursos en `DefaultRouter` (incluido `intentos-acceso`) |
-| `config/permissions.py` | Clases de permiso por alcance y filtros de listados (también `filtrar_intentos`) |
+| `config/urls.py` | Rutas de token, `api/info/`, `api/accesos/movil/`, `api/accesos/uid/`, `api/accesos/invitacion/` y registro de los recursos en `DefaultRouter` (incluidos `intentos-acceso`, `invitaciones` y `registros-duracion`) |
+| `config/permissions.py` | Clases de permiso por alcance y filtros de listados (también `filtrar_intentos`, `filtrar_invitaciones`, `filtrar_registros_duracion` e `InvitacionPermission`) |
 | `config/mixins.py` | Respuesta 409 cuando `PROTECT` impide eliminar, con un mensaje según qué bloquea el borrado |
 | `config/filtros.py` | Lectura de ids en query params |
 | `config/paginacion.py` | `PaginacionEstandar`: paginación global de todos los listados |
@@ -791,17 +1078,19 @@ petición → config/urls.py → views.py → config/permissions.py → serializ
 | `personas/` | Persona y su cuenta; comandos `cargar_demo`, `seed_demo` y `verificar_despliegue` |
 | `terrenos/` | Terreno, TrabajadorTerreno (con su consulta de solo lectura) y OperadorTerreno |
 | `viviendas/` | Vivienda, ParticipacionVivienda y la operación `participaciones` |
-| `accesos/models.py` | PuntoAcceso, AutorizacionAcceso, Credencial, IntentoAcceso y Dispositivo |
+| `accesos/models.py` | PuntoAcceso, AutorizacionAcceso, Credencial, IntentoAcceso, Dispositivo, Invitacion y RegistroDuracion |
 | `accesos/reglas.py` | `decidir_acceso()`: la regla que usan la API y las semillas |
 | `accesos/operaciones.py` | `registrar_acceso_movil()` y `registrar_acceso_uid()`: validación del body y registro del intento por móvil (ruta oficial y alias) y por uid |
 | `accesos/autenticacion.py` | `DispositivoAuthentication`: el header `X-Dispositivo-Clave` de los lectores |
+| `accesos/invitaciones.py` | Invitaciones: quién puede invitar, emisión, QR, revocación, duración con auditoría y canje con `UPDATE` condicional |
+| `scripts/canje_concurrente.py` | Dos canjes simultáneos del mismo código contra un servidor real (sección 11) |
 | `accesos/historial.py` | Filtros del historial |
-| `accesos/views.py` | CRUD de puntos, `AccesoMovilView`, `AccesoUidView`, `IntentoAccesoViewSet` (historial y alias) y las consultas de autorizaciones y credenciales |
+| `accesos/views.py` | CRUD de puntos, `AccesoMovilView`, `AccesoUidView`, `IntentoAccesoViewSet` (historial y alias), `InvitacionViewSet`, `RegistroDuracionViewSet`, `CanjeInvitacionView` (pública, con throttle) y las consultas de autorizaciones y credenciales |
 | `*/tests.py`, `*/test_*.py` y `config/pruebas.py` | Pruebas automáticas y escenarios comunes |
 | `.env.example` | Todas las variables de entorno, con valores ficticios y comentarios |
 | `despliegue/` | Servicio systemd de gunicorn, sitio nginx y [guía de AWS](despliegue/GUIA_AWS.md) |
 
-## 14. Pruebas automáticas
+## 15. Pruebas automáticas
 
 En otra terminal, desde la carpeta de `manage.py`:
 
@@ -810,9 +1099,9 @@ En otra terminal, desde la carpeta de `manage.py`:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-Los 206 tests usan una BD de prueba separada y cubren:
+Los {N_TESTS} tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, que Django crea y borra en cada ejecución y que está en `.gitignore`. No se usa la BD en memoria porque, con varios hilos, SQLite en memoria compartida responde "table is locked" sin esperar; el archivo espera el bloqueo igual que el servidor real, y eso necesita la prueba de canje concurrente. Los tests cubren:
 
-- La colección de Apidog completa: 140 peticiones (también con `X-Dispositivo-Clave`), en orden y con login JWT real sobre `seed_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
+- La colección de Apidog completa: 185 peticiones (también con `X-Dispositivo-Clave`, el QR en PNG y el canje público), en orden y con login JWT real sobre `seed_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
 - Login, renovación, 401, 403 por alcance y las reglas de la entrega 2.
 - `decidir_acceso()`, regla por regla y en su orden.
 - `POST /api/accesos/movil/` y su alias `POST /api/intentos-acceso/` (las mismas pruebas sobre las dos rutas), comprobando lo guardado (`medio=movil`, `contexto_proximidad="simulada"`, `motivo_descripcion`) o que no se guardó nada:
@@ -828,23 +1117,32 @@ Los 206 tests usan una BD de prueba separada y cubren:
   - orden con desempate y páginas de 10;
   - 403 en el detalle ajeno, 401 y 405.
 - El 409 al borrar personas o puntos con historial, y el admin de intentos de solo lectura.
-- `cargar_demo` y `seed_demo`: volumen (~100 por tabla maestra), segunda ejecución sin cambios (credenciales incluidas), relaciones válidas, cada intento sembrado coherente con `decidir_acceso()` y los números de la demo sin cambios (300 intentos, 46 de Ana y 31 de Diego).
+- `cargar_demo` y `seed_demo`: volumen (~100 por tabla maestra), segunda ejecución sin cambios (credenciales incluidas), relaciones válidas, cada intento sembrado por móvil coherente con `decidir_acceso()`, los números de la demo sin cambios (300 intentos por móvil, 46 de Ana y 31 de Diego), y las invitaciones de ejemplo con sus 9 intentos `qr`, solo en TER-S.
 - Paginación y ordenamiento en todos los listados: siempre paginados (también las participaciones), dos páginas sin repetir ni saltar ids, `page_size` y su máximo de 100, 404 JSON con una página inválida, orden predeterminado de cada recurso, ascendente y descendente en cada campo, desempate por `id`, 400 con un campo de orden inválido y el alcance respetado con filtros, orden y página a la vez.
 - Filtros de personas, terrenos, participaciones y puntos de acceso: cada filtro, combinaciones, 400 por tipo de valor inválido y que no amplían el alcance.
 - Operador de terreno: ve las personas vinculadas, el terreno, sus viviendas, sus puntos y su historial, y nada de otros terrenos; filtros, orden y página no amplían el alcance; 403 sin cambios en la BD al crear, editar o borrar; un operador inactivo vuelve al alcance normal; administrar otro terreno no le permite escribir en el que opera; la restricción única, el 409 del terreno y la cuenta `olga`.
 - Consultas de solo lectura: alcance de Diego, Tomas, Ana, staff y una cuenta sin persona; Ana recibe 403 al ver la credencial de Diego; `vigente` coincide con `decidir_acceso`; filtros, 400, 401 y 405.
 - Credenciales: 400 si el POST por móvil trae `credencial` o `uid_recibido` (u otro campo del lector), 409 al borrar una persona con credenciales y el filtro `?estado=BLOQUEADA`.
 - `POST /api/accesos/uid/`: permitido con credencial activa y titular autorizado (también Tomas, trabajador sin vivienda); denegado por credencial bloqueada o revocada (con su titular), por titular sin permiso y por uid desconocido (sin persona); las reglas del punto y de la autorización siguen valiendo; 401 sin clave, con clave inválida, con un lector inactivo o con un JWT real de residente o staff; 400 con un acceso que no es el del lector o con un body inválido; la clave guardada solo como hash; la acción del admin; y los lectores de la demo con y sin `DISPOSITIVO_CLAVE_DEMO`.
+- Invitaciones QR (`accesos/test_invitaciones.py`):
+  - quién puede invitar: administrador, `PROPIETARIO_ADMIN` autorizado, arrendatario, `PROPIETARIO_ADMIN` sin autorización, autorización vencida y operador;
+  - 400, 404 y 403, en ese orden;
+  - duración del terreno y de la invitación con su auditoría;
+  - 409 al revocar o ajustar una invitación no vigente, y el QR en PNG con `no-store`;
+  - cada motivo de canje y su orden, sin el código en el historial;
+  - el 429 del throttle, y el alcance de listados, detalle, filtros y orden.
+- Canje concurrente (`accesos/test_canje_concurrente.py`): dos hilos con su propia conexión salen juntos de una barrera, y hay exactamente un PERMITIDO y una sola invitación `UTILIZADA`. También cubre el caso sin hilos, con un objeto ya leído y desactualizado. Si se quita la condición del `UPDATE`, las dos pruebas fallan.
 - Migración de datos `0006_medios_y_estados`: `APP`→`movil`, `RFID`→`uid` y `SUSPENDIDA`→`BLOQUEADA`, con vuelta atrás.
-- Despliegue: con `DEBUG=False` y `ALLOWED_HOSTS` configurado, `/api/info/` responde 200 por HTTPS, una ruta inexistente 404 JSON, una protegida 401, HTTP redirige a HTTPS y un host ajeno recibe 400; `settings.py` lee cada variable del entorno y no arranca sin `SECRET_KEY`; `cargar_demo` exige `SEED_CLAVE_DEMO` en producción; `verificar_despliegue` no muestra secretos.
+- Despliegue: con `DEBUG=False` y `ALLOWED_HOSTS` configurado (y `NUM_PROXIES=1` para el throttle), `/api/info/` responde 200 por HTTPS, una ruta inexistente 404 JSON, una protegida 401, HTTP redirige a HTTPS y un host ajeno recibe 400; `settings.py` lee cada variable del entorno y no arranca sin `SECRET_KEY`; `cargar_demo` exige `SEED_CLAVE_DEMO` en producción; `verificar_despliegue` no muestra secretos.
 
-## 15. Checklist
+## 16. Checklist
 
 **Evaluación 4:**
 
+- [x] Invitación configurable con QR: emisión por el administrador o un `PROPIETARIO_ADMIN` autorizado, QR en PNG, revocación, duración por terreno y por invitación con auditoría, y canje público de un solo uso (`UPDATE` condicional, prueba con dos hilos y `scripts/canje_concurrente.py`).
 - [x] Operador de terreno (`OperadorTerreno`) integrado en el alcance: consulta sin modificar; cuenta de demo `olga` en TER-001.
 - [x] Acceso por UID: modelo `Dispositivo` con clave hasheada, `X-Dispositivo-Clave` (401 sin ella o con JWT) y `POST /api/accesos/uid/` con credencial desconocida, inactiva o la regla de siempre.
-- [x] Medios `uid`, `movil` y `qr` con migración de datos; `POST /api/accesos/movil/` (alias `POST /api/intentos-acceso/`) con `motivo_descripcion`.
+- [x] Medios `uid`, `movil` y `qr` (este último por invitación) con migración de datos; `POST /api/accesos/movil/` (alias `POST /api/intentos-acceso/`) con `motivo_descripcion`.
 - [x] Paginación obligatoria en todos los listados (`page`, `page_size` hasta 100) y `?ordering=` con campos declarados, desempate por `id` y orden predeterminado por recurso.
 
 **Clase 4:**
@@ -861,24 +1159,24 @@ Los 206 tests usan una BD de prueba separada y cubren:
 - [x] Pruebas automáticas (`manage.py test`) en verde.
 - [ ] Ejecutar en Apidog las carpetas 9 y 10 sobre `seed_demo` y guardar capturas reales.
 - [ ] Demostrar la persistencia del historial reiniciando `runserver`.
-- [ ] PR revisados por el compañero (sección 17).
-- [ ] Hash final del commit revisado (sección 19).
+- [ ] PR revisados por el compañero (sección 18).
+- [ ] Hash final del commit revisado (sección 20).
 - [ ] Cada integrante defiende su aporte y una decisión del flujo.
 
 **Entrega 2** (integrada en `main`): cuatro CRUD, asignación a viviendas, JWT, permisos por alcance, ER, datos y colección.
 
-## 16. Observaciones para la siguiente entrega
+## 17. Observaciones para la siguiente entrega
 
-- **Medio QR:** el valor `qr` existe en `medio`, pero todavía no hay una ruta que lo registre.
+- **Invitaciones:** se podría volver a revisar en el canje que el solicitante siga autorizado (hoy solo se revisa al emitir), y también que el punto esté activo al emitir (hoy se puede invitar a un punto inactivo y el canje responde `ACCESO_INACTIVO`). Falta además un lector de QR autenticado como los de uid, si se quiere que el canje deje de ser público.
 - **Estado del dispositivo:** recibir la confirmación del dispositivo físico (`estado_dispositivo`, `contexto_proximidad`) para distinguir "autorizado" de "abrió de verdad".
 - **CRUD de autorizaciones por API:** hoy se gestionan desde Django Admin y por API solo se consultan. Falta definir quién las administra: el staff, el administrador del terreno o el `PROPIETARIO_ADMIN`, para la puerta de su vivienda.
 - Permitir que el propietario administrador cambie el rol o desactive una participación desde la API.
 - Revisar el `CASCADE` de Persona sobre participaciones, trabajos y autorizaciones: con historial, puede convenir desactivar personas en vez de eliminarlas.
 - Evaluar si un recurso fuera del alcance debe responder 404 en vez de 403, para no revelar qué `id` existen.
 - Activar la lista negra de Simple JWT (`token_blacklist`) y la rotación del refresh, para poder cerrar sesión.
-- Despliegue: `SECRET_KEY`, `DEBUG` y la clave de las cuentas de demo ya se leen del entorno (sección 20). Falta ejecutar la guía de AWS y publicar la URL base.
+- Despliegue: `SECRET_KEY`, `DEBUG` y la clave de las cuentas de demo ya se leen del entorno (sección 21). Falta ejecutar la guía de AWS y publicar la URL base.
 
-## 17. Ramas y PR
+## 18. Ramas y PR
 
 Trabajamos con una rama por tarea y commits pequeños en español. Cada rama entra a `main` mediante un PR que revisa el compañero antes de integrarlo.
 
@@ -901,10 +1199,11 @@ Trabajamos con una rama por tarea y commits pequeños en español. Cada rama ent
   2. `feature/medios-acceso`: medios `uid`, `movil` y `qr`, credenciales `BLOQUEADA`, `POST /api/accesos/movil/` y `motivo_descripcion`.
   3. `feature/acceso-uid`: modelo `Dispositivo`, autenticación del lector y `POST /api/accesos/uid/`.
   4. `feature/operador`: modelo `OperadorTerreno`, alcance de solo consulta y cuenta `olga`.
+- `feature/invitaciones-qr` (sale de `main`): invitaciones con QR, duración con auditoría, canje público de un solo uso, semillas, colecciones, ER y README.
 
-No se suben `.venv`, `.env`, `db.sqlite3`, `staticfiles/`, `docs/`, contraseñas reales ni `__pycache__`.
+No se suben `.venv`, `.env`, `db.sqlite3`, `db_pruebas.sqlite3`, `staticfiles/`, `docs/`, contraseñas reales ni `__pycache__`.
 
-## 18. Si algo falla
+## 19. Si algo falla
 
 | Mensaje o síntoma | Cómo resolverlo |
 | --- | --- |
@@ -912,7 +1211,7 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `staticfiles/`, `docs/`, contraseñas
 | `ImproperlyConfigured: Falta SECRET_KEY` | Falta el `.env` local: `cp .env.example .env` (trae `DEBUG=True`) |
 | `py` no se reconoce | Revisar la instalación de Python o usar `python` |
 | No encuentra `manage.py` | Abrir la terminal dentro de `smartconnect` |
-| `No module named django` o `rest_framework_simplejwt` | Ejecutar `pip install -r requirements.txt` con `.\.venv\Scripts\python.exe` |
+| `No module named django`, `rest_framework_simplejwt` o `qrcode` | Ejecutar `pip install -r requirements.txt` con `.\.venv\Scripts\python.exe` |
 | `no such table` o `no such column` | Ejecutar `manage.py migrate` |
 | 401 en todas las peticiones | Falta el header `Authorization: Bearer <access>`, o el access venció: renovarlo o hacer login otra vez |
 | 401 en el login | Usuario o clave incorrectos. `cargar_demo` o `seed_demo` restablecen `Demo1234!` (o el valor de `SEED_CLAVE_DEMO`) |
@@ -920,6 +1219,10 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `staticfiles/`, `docs/`, contraseñas
 | Un intento responde 201 con DENEGADO | Es correcto: el intento se registró. `motivo` y `motivo_descripcion` explican por qué no se permitió |
 | `POST /api/accesos/movil/` responde 400 "Campos no permitidos" | El body solo puede traer `acceso` |
 | `POST /api/accesos/uid/` responde 401 | Falta `X-Dispositivo-Clave`, la clave no es la del lector o el lector está inactivo. Esta ruta no acepta JWT. Si se perdió la clave, generar otra en el admin |
+| `POST /api/accesos/invitacion/` responde 429 | Se superó `CANJE_QR_THROTTLE` (10 canjes por minuto por IP): esperar un minuto |
+| El canje responde 201 DENEGADO `ACCESO_INCORRECTO` | El `acceso` del body no es el de la invitación; la invitación sigue vigente para su acceso |
+| `PATCH .../duracion/` o `.../revocar/` responde 409 | La invitación ya está utilizada, revocada o vencida: nunca se reactiva, hay que crear otra |
+| Una prueba falla con `database table is locked` o no se puede borrar `db_pruebas.sqlite3` | Quedó otra ejecución de `manage.py test` abierta: cerrarla y borrar el archivo |
 | El historial responde 400 | Un filtro tiene un valor inválido; la respuesta indica el campo |
 | Un listado responde 404 con `?page=` | Esa página no existe: revisar `count` en la página 1 |
 | Un listado responde 400 con `ordering` | Ese campo no se puede ordenar: la respuesta indica los campos válidos |
@@ -934,13 +1237,13 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `staticfiles/`, `docs/`, contraseñas
 - [Simple JWT](https://django-rest-framework-simplejwt.readthedocs.io/)
 - [Importación de colecciones Postman en Apidog](https://docs.apidog.com/import-from-postman-635043m0)
 
-## 19. Entrega
+## 20. Entrega
 
 - Repositorio: <https://github.com/amaruprog14/smartconnect>
 - Hash del commit revisado: pendiente; se agrega después de integrar los PR (`git rev-parse HEAD`).
-- URL base en AWS: pendiente; se completa después del despliegue (sección 20).
+- URL base en AWS: pendiente; se completa después del despliegue (sección 21).
 
-## 20. Configuración y despliegue
+## 21. Configuración y despliegue
 
 La configuración que cambia entre la máquina local y el servidor se lee de **variables de entorno**. `config/settings.py` carga primero el archivo `.env` de la carpeta de `manage.py`, si existe; una variable ya definida en el sistema tiene prioridad sobre el `.env`.
 
@@ -964,10 +1267,10 @@ Sin `.env`, `DEBUG` vale `False` y Django exige `SECRET_KEY`: se detiene con `Im
 | `SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, `SECURE_HSTS_PRELOAD` | `0`, `True`, `False` | Con `DEBUG=False`: HSTS, se activa cuando el HTTPS funciona |
 | `SEED_CLAVE_DEMO` | `Demo1234!` con `DEBUG=True`; sin valor con `DEBUG=False` | Contraseña de las cuentas de `cargar_demo` y `seed_demo` (staff, ana, diego, sofia, tomas y olga). En el servidor es obligatoria |
 | `DISPOSITIVO_CLAVE_DEMO` | (vacía) | Base de las claves de los lectores de la demo: cada uno usa este valor más `-principal` o `-peatonal` (sección 10). Vacía: `cargar_demo` genera una clave al crear cada lector y la muestra una vez |
-| `CANJE_QR_THROTTLE` | `10/min` | Reservada: tasa del alcance `canje_qr` de DRF para el futuro canje de QR |
+| `CANJE_QR_THROTTLE` | `10/min` | Límite del canje público de QR por IP (alcance `canje_qr` de DRF); al superarlo responde 429. Formato `número/periodo` (`sec`, `min`, `hour` o `day`) |
 | `DJANGO_LOG_LEVEL` | `ERROR` | Nivel de los mensajes de Django en consola |
 
-Con `DEBUG=False` también se activan `SECURE_PROXY_SSL_HEADER` (nginx avisa el HTTPS con `X-Forwarded-Proto`), `SESSION_COOKIE_SECURE` y `CSRF_COOKIE_SECURE`. Los estáticos del admin los sirve whitenoise desde `STATIC_ROOT` (`staticfiles/`, tras `collectstatic`).
+Con `DEBUG=False` también se activan `SECURE_PROXY_SSL_HEADER` (nginx avisa el HTTPS con `X-Forwarded-Proto`), `NUM_PROXIES=1` de DRF (el throttle toma la IP que agrega nginx en `X-Forwarded-For`), `SESSION_COOKIE_SECURE` y `CSRF_COOKIE_SECURE`. Los estáticos del admin los sirve whitenoise desde `STATIC_ROOT` (`staticfiles/`, tras `collectstatic`).
 
 Para revisar la configuración activa sin mostrar secretos:
 

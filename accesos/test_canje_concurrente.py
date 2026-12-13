@@ -4,7 +4,7 @@ El canje consume la invitación con un UPDATE condicional (estado=VIGENTE y venc
 la misma transacción que registra el intento. Solo una de las dos transacciones puede cambiar la
 fila; la otra ve 0 filas actualizadas, vuelve a leer y responde INVITACION_UTILIZADA.
 
-La prueba manual contra un servidor está en scripts/canje_concurrente.py (README, sección 10).
+La prueba manual contra un servidor está en scripts/canje_concurrente.py (README, sección 11).
 """
 import threading
 from django.db import connection
