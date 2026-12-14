@@ -4,21 +4,34 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
+from django.http import HttpResponse
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
+from rest_framework.renderers import BaseRenderer, JSONRenderer
+from rest_framework.settings import api_settings
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
 from config.filtros import booleano_param, entero_param, opcion_param, texto_param
-from config.mixins import EliminacionProtegidaMixin
+from config.mixins import EliminacionProtegidaMixin, protegido_por
 from config.permissions import (
     AutorizacionAccesoPermission, CredencialPermission, CuentaConPersonaPermission, IntentoAccesoPermission,
     PuntoAccesoPermission, exigir_administracion_terreno, filtrar_autorizaciones, filtrar_credenciales,
-    filtrar_intentos, filtrar_puntos_acceso, persona_de,
+    InvitacionPermission, filtrar_intentos, filtrar_invitaciones, filtrar_puntos_acceso, filtrar_registros_duracion,
+    persona_de,
 )
 from .historial import filtrar_historial
-from .models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
+from .invitaciones import (
+    ajustar_duracion, canjear_invitacion, crear_invitacion, imagen_qr, respuesta_canje, revocar_invitacion,
+)
+from .models import (
+    AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, Invitacion, PuntoAcceso, RegistroDuracion,
+)
 from .autenticacion import DispositivoAuthentication, DispositivoAutenticadoPermission
 from .operaciones import registrar_acceso_movil, registrar_acceso_uid
 from .serializers import (
-    AutorizacionAccesoSerializer, CredencialSerializer, IntentoAccesoSerializer, PuntoAccesoSerializer,
+    AutorizacionAccesoSerializer, CredencialSerializer, IntentoAccesoSerializer, InvitacionSerializer,
+    PuntoAccesoSerializer, RegistroDuracionSerializer,
 )
 
 class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
@@ -32,6 +45,13 @@ class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
         'Este punto de acceso tiene intentos registrados en el historial, que no se borran. '
         'Desactívalo (activo=false) en vez de eliminarlo.'
     )
+
+    def mensaje_proteccion(self, error):
+        if protegido_por(error, Invitacion):
+            return 'Este punto de acceso tiene invitaciones, que se conservan. Desactívalo (activo=false) en vez de eliminarlo.'
+        if protegido_por(error, Dispositivo):
+            return 'Este punto de acceso tiene lectores instalados. Elimínalos o muévelos antes de eliminarlo.'
+        return self.mensaje_protegido
 
     def get_queryset(self):
         # Solo se filtra el listado. En detalle se busca entre todos para responder 403, no 404.
@@ -202,3 +222,127 @@ class CredencialViewSet(ReadOnlyModelViewSet):
         if estado is not None:
             queryset = queryset.filter(estado=estado)
         return queryset
+
+
+# ---------------------------------------------------------------- invitaciones QR
+
+ESTADOS_INVITACION = ['VIGENTE', 'UTILIZADA', 'REVOCADA', 'VENCIDA']
+
+
+class PNGRenderer(BaseRenderer):
+    """Permite pedir el QR con Accept: image/png (la vista devuelve los bytes de la imagen)."""
+    media_type = 'image/png'
+    format = 'png'
+    charset = None
+    render_style = 'binary'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return data
+
+
+class InvitacionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """Invitaciones con QR (JWT). Reglas en accesos/invitaciones.py.
+
+    - POST crea (administrador del terreno o PROPIETARIO_ADMIN autorizado en el punto).
+    - GET lista y detalle: el solicitante ve las suyas y el administrador las de su terreno
+      (staff: todas). Filtros ?estado= (VIGENTE, UTILIZADA, REVOCADA o VENCIDA) y ?acceso=.
+    - GET {id}/qr/ (PNG), POST {id}/revocar/ y PATCH {id}/duracion/ (solo el administrador).
+    """
+    queryset = Invitacion.objects.select_related('solicitante', 'punto_acceso__terreno')
+    serializer_class = InvitacionSerializer
+    permission_classes = [IsAuthenticated, InvitacionPermission]
+    campos_orden = {'emitida_en': 'emitida_en', 'vence_en': 'vence_en', 'estado': 'estado', 'id': 'id'}
+    orden_predeterminado = '-emitida_en'
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'ahora': timezone.now(), 'persona': persona_de(self.request.user)}
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            return queryset  # En detalle se busca entre todas para responder 403, no 404.
+        queryset = filtrar_invitaciones(queryset, self.request.user)
+        params, errores = self.request.query_params, {}
+        estado = opcion_param(params, 'estado', ESTADOS_INVITACION, errores)
+        acceso = entero_param(params, 'acceso', errores)
+        if errores:
+            raise ValidationError(errores)
+        ahora = timezone.now()
+        if estado == 'VENCIDA':
+            queryset = queryset.filter(estado=Invitacion.Estado.VIGENTE, vence_en__lte=ahora)
+        elif estado == 'VIGENTE':
+            queryset = queryset.filter(estado=estado, vence_en__gt=ahora)
+        elif estado is not None:
+            queryset = queryset.filter(estado=estado)
+        if acceso is not None:
+            queryset = queryset.filter(punto_acceso_id=acceso)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        invitacion = crear_invitacion(persona_de(request.user), request.data)
+        return Response(self.get_serializer(invitacion).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'], renderer_classes=[JSONRenderer, PNGRenderer])
+    def qr(self, request, pk=None):
+        invitacion = self.get_object()
+        respuesta = HttpResponse(imagen_qr(invitacion), content_type='image/png')
+        respuesta['Cache-Control'] = 'no-store'  # Es un secreto: que no quede en cachés intermedias.
+        return respuesta
+
+    @action(detail=True, methods=['post'])
+    def revocar(self, request, pk=None):
+        invitacion = revocar_invitacion(self.get_object(), request.user)
+        return Response(self.get_serializer(invitacion).data)
+
+    @action(detail=True, methods=['patch'])
+    def duracion(self, request, pk=None):
+        invitacion = ajustar_duracion(self.get_object(), request.user, request.data)
+        return Response(self.get_serializer(invitacion).data)
+
+
+class RegistroDuracionViewSet(ListModelMixin, GenericViewSet):
+    """Auditoría de duraciones (solo lectura): el administrador ve los de sus terrenos y el staff todos.
+
+    Filtros ?terreno= e ?invitacion=. Orden por fecha o id (predeterminado -fecha).
+    """
+    queryset = RegistroDuracion.objects.select_related('terreno', 'usuario')
+    serializer_class = RegistroDuracionSerializer
+    campos_orden = {'fecha': 'fecha', 'id': 'id'}
+    orden_predeterminado = '-fecha'
+
+    def get_queryset(self):
+        queryset = filtrar_registros_duracion(super().get_queryset(), self.request.user)
+        params, errores = self.request.query_params, {}
+        terreno = entero_param(params, 'terreno', errores)
+        invitacion = entero_param(params, 'invitacion', errores)
+        if errores:
+            raise ValidationError(errores)
+        if terreno is not None:
+            queryset = queryset.filter(terreno_id=terreno)
+        if invitacion is not None:
+            queryset = queryset.filter(invitacion_id=invitacion)
+        return queryset
+
+
+class CanjeQRThrottle(ScopedRateThrottle):
+    """ScopedRateThrottle que lee la tasa al momento (CANJE_QR_THROTTLE), no al importar la clase."""
+
+    def get_rate(self):
+        return api_settings.DEFAULT_THROTTLE_RATES[self.scope]
+
+
+class CanjeInvitacionView(APIView):
+    """POST /api/accesos/invitacion/ PÚBLICO con {"codigo_qr": "...", "acceso": <id>}.
+
+    Sin autenticación: el invitado no tiene cuenta. Limitado por IP con el alcance canje_qr
+    (429 al superarlo). 400 si el body es inválido, 404 si el punto no existe; si no, 201 con
+    el intento registrado por accesos.invitaciones.canjear_invitacion.
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [CanjeQRThrottle]
+    throttle_scope = 'canje_qr'
+
+    def post(self, request):
+        intento = canjear_invitacion(request.data)
+        return Response(respuesta_canje(intento), status=status.HTTP_201_CREATED)

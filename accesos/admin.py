@@ -1,5 +1,5 @@
 from django.contrib import admin, messages
-from .models import AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, PuntoAcceso
+from .models import AutorizacionAcceso, Credencial, Dispositivo, IntentoAcceso, Invitacion, PuntoAcceso, RegistroDuracion
 
 @admin.register(PuntoAcceso)
 class PuntoAccesoAdmin(admin.ModelAdmin):
@@ -70,3 +70,37 @@ class DispositivoAdmin(admin.ModelAdmin):
             clave = dispositivo.generar_clave()
             dispositivo.save(update_fields=['clave_hash'])
             mostrar_clave(request, dispositivo, clave)
+
+
+class SoloLecturaAdmin(admin.ModelAdmin):
+    """Se consulta en el admin, pero no se agrega, edita ni elimina a mano."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Invitacion)
+class InvitacionAdmin(SoloLecturaAdmin):
+    """Las invitaciones se crean, revocan y ajustan por la API, con sus reglas y su auditoría.
+
+    El código del QR no se muestra aquí: solo lo ven el solicitante y el administrador del
+    terreno en la API.
+    """
+    list_display = ['nombre_invitado', 'solicitante', 'punto_acceso', 'estado', 'emitida_en', 'vence_en']
+    list_filter = ['estado', 'punto_acceso__terreno']
+    search_fields = ['nombre_invitado', 'solicitante__nombres', 'solicitante__apellidos']
+    exclude = ['codigo']
+    date_hierarchy = 'emitida_en'
+
+
+@admin.register(RegistroDuracion)
+class RegistroDuracionAdmin(SoloLecturaAdmin):
+    list_display = ['fecha', 'terreno', 'invitacion', 'usuario', 'valor_anterior', 'valor_nuevo']
+    list_filter = ['terreno']
+    date_hierarchy = 'fecha'

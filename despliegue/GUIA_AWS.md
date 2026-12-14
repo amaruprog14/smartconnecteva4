@@ -81,7 +81,7 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install -y python3-venv python3-pip nginx git
 
 cd ~
-git clone https://github.com/amaruprog14/smartconnect.git
+git clone https://github.com/amaruprog14/smartconnecteva4.git smartconnect
 cd ~/smartconnect
 
 python3 -m venv .venv

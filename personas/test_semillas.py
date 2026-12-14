@@ -2,7 +2,7 @@
 from django.core.management import call_command
 from django.db.models import F
 from django.test import TestCase, override_settings
-from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, Invitacion, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from personas.management.commands.seed_demo import ZONA, conteos
 from personas.models import Persona
@@ -45,18 +45,24 @@ class SeedDemoTests(TestCase):
         # El guion de la demo depende de estos valores tras flush + seed_demo.
         ana = Persona.objects.get(usuario__username='ana')
         diego = Persona.objects.get(usuario__username='diego')
-        self.assertEqual(IntentoAcceso.objects.count(), 300)
+        movil = IntentoAcceso.objects.exclude(medio='qr')
+        self.assertEqual(movil.count(), 300)
         self.assertEqual(IntentoAcceso.objects.filter(punto_acceso__terreno__administrador=ana).count(), 46)
         self.assertEqual(diego.intentos.count(), 31)
-        # Los intentos sembrados son por móvil, con proximidad simulada y sin credencial ni datos del lector.
-        self.assertFalse(IntentoAcceso.objects.exclude(medio='movil').exists())
-        self.assertFalse(IntentoAcceso.objects.exclude(contexto_proximidad='simulada').exists())
+        # Los intentos base son por móvil, con proximidad simulada y sin credencial ni datos del lector.
+        self.assertFalse(movil.exclude(medio='movil').exists())
+        self.assertFalse(movil.exclude(contexto_proximidad='simulada').exists())
         self.assertFalse(IntentoAcceso.objects.filter(credencial__isnull=False).exists())
         self.assertFalse(IntentoAcceso.objects.filter(uid_recibido__isnull=False).exists())
+        # Los 9 intentos qr están en terrenos de la carga masiva: no cambian los números de TER-001 a TER-003.
+        qr = IntentoAcceso.objects.filter(medio='qr')
+        self.assertEqual(qr.count(), 9)
+        self.assertFalse(qr.exclude(punto_acceso__terreno__codigo__startswith='TER-S').exists())
+        self.assertFalse(qr.filter(persona__isnull=False).exists())
 
     def test_segunda_ejecucion_no_cambia_nada(self):
         huella = lambda: sorted(IntentoAcceso.objects.values_list(
-            'persona__codigo', 'punto_acceso__nombre', 'fecha_hora', 'resultado', 'motivo'))
+            'persona__codigo', 'punto_acceso__nombre', 'fecha_hora', 'resultado', 'motivo'), key=str)
         antes = huella()
         call_command('seed_demo', verbosity=0)
         self.assertEqual(conteos(), self.primera)
@@ -95,14 +101,38 @@ class SeedDemoTests(TestCase):
                          .exclude(persona__codigo__startswith='PER-S').count(), 0)
 
     def test_cada_intento_coincide_con_decidir_acceso(self):
-        for intento in IntentoAcceso.objects.select_related('persona', 'punto_acceso'):
+        movil = IntentoAcceso.objects.filter(medio='movil')
+        for intento in movil.select_related('persona', 'punto_acceso'):
             self.assertEqual((intento.resultado, intento.motivo),
                              decidir_acceso(intento.persona, intento.punto_acceso, intento.fecha_hora), intento.pk)
         # Hay variedad de motivos: todos los que puede dar decidir_acceso, no solo permitidos.
-        # Los motivos de credencial solo aparecen en los intentos por uid, que no se siembran.
         Motivo = IntentoAcceso.Motivo
-        self.assertEqual(set(IntentoAcceso.objects.values_list('motivo', flat=True)),
-                         set(Motivo.values) - {Motivo.CREDENCIAL_DESCONOCIDA, Motivo.CREDENCIAL_INACTIVA})
+        self.assertEqual(set(movil.values_list('motivo', flat=True)),
+                         {Motivo.AUTORIZADO, Motivo.SIN_AUTORIZACION, Motivo.AUTORIZACION_INACTIVA,
+                          Motivo.AUTORIZACION_FUERA_DE_VIGENCIA, Motivo.ACCESO_INACTIVO})
+
+    def test_invitaciones_de_ejemplo(self):
+        Estado, Motivo = Invitacion.Estado, IntentoAcceso.Motivo
+        diego = Persona.objects.get(usuario__username='diego')
+        de_diego = {i.nombre_invitado: i.estado_efectivo() for i in Invitacion.objects.filter(solicitante=diego)}
+        self.assertEqual(de_diego, {'Marta Diaz': 'VIGENTE', 'Jorge Vera': 'VENCIDA', 'Luis Pinto': 'REVOCADA'})
+        self.assertFalse(diego.intentos_de_invitados.exists())  # Sin intentos en TER-001.
+        masivas = Invitacion.objects.exclude(solicitante=diego)
+        self.assertEqual({i.estado_efectivo() for i in masivas}, {'VIGENTE', 'UTILIZADA', 'REVOCADA', 'VENCIDA'})
+        self.assertEqual(set(IntentoAcceso.objects.filter(medio='qr').values_list('motivo', flat=True)),
+                         {Motivo.INVITACION_VIGENTE, Motivo.INVITACION_VENCIDA, Motivo.INVITACION_REVOCADA,
+                          Motivo.INVITACION_UTILIZADA, Motivo.ACCESO_INCORRECTO, Motivo.CODIGO_DESCONOCIDO})
+        # Cada código es distinto, y ninguno aparece en el historial.
+        codigos = list(Invitacion.objects.values_list('codigo', flat=True))
+        self.assertEqual(len(set(codigos)), len(codigos))
+        texto = str(list(IntentoAcceso.objects.values_list()))
+        self.assertFalse([c for c in codigos if c in texto])
+        # Los solicitantes masivos pueden invitar en ese portón (PROPIETARIO_ADMIN con autorización vigente).
+        from django.utils import timezone
+        from accesos.invitaciones import puede_invitar
+        for invitacion in masivas.select_related('punto_acceso__terreno', 'solicitante'):
+            self.assertTrue(puede_invitar(invitacion.solicitante, invitacion.punto_acceso, timezone.now()))
+        self.assertEqual(Invitacion.objects.filter(estado=Estado.UTILIZADA).count(), 4)
 
     def test_historial_con_varias_paginas_para_ana_y_diego(self):
         ana = Persona.objects.get(usuario__username='ana')

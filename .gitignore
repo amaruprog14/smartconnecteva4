@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 db.sqlite3
 db.sqlite3-*
+db_pruebas.sqlite3*
 .env
 .vscode/
 docs/

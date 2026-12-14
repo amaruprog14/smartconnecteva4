@@ -99,6 +99,10 @@ else:
     DATABASES = {'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # Las pruebas usan un archivo y no la BD en memoria: con varios hilos, SQLite en memoria
+        # compartida responde "table is locked" sin esperar, mientras que un archivo espera el
+        # bloqueo igual que el servidor real (prueba de canje concurrente). Se borra al terminar.
+        'TEST': {'NAME': BASE_DIR / 'db_pruebas.sqlite3'},
     }}
 
 LANGUAGE_CODE = 'es-cl'
@@ -131,8 +135,8 @@ REST_FRAMEWORK = {
     # ?ordering=. El alcance y los filtros ya vienen aplicados en get_queryset.
     'DEFAULT_PAGINATION_CLASS': 'config.paginacion.PaginacionEstandar',
     'DEFAULT_FILTER_BACKENDS': ['config.ordenamiento.OrdenamientoFilter'],
-    # Tasas disponibles para ScopedRateThrottle. Ninguna vista las usa todavía:
-    # el canje de QR tomará el alcance 'canje_qr'.
+    # Tasas de ScopedRateThrottle: 'canje_qr' limita por IP el canje público de QR
+    # (POST /api/accesos/invitacion/); al superarla responde 429.
     'DEFAULT_THROTTLE_RATES': {
         'canje_qr': os.environ.get('CANJE_QR_THROTTLE', '').strip() or '10/min',
     },
@@ -162,6 +166,9 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = env_int('SECURE_HSTS_SECONDS', 0)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('SECURE_HSTS_INCLUDE_SUBDOMAINS', True)
     SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
+    # Detrás de nginx (un proxy): el throttle toma la IP que nginx agrega al final de
+    # X-Forwarded-For, no la que podría inventar el cliente al principio de ese header.
+    REST_FRAMEWORK['NUM_PROXIES'] = 1
 
 # Errores de las peticiones a la consola: gunicorn los deja en journalctl.
 LOGGING = {
