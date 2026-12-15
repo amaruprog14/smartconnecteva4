@@ -1,5 +1,51 @@
 # Guía de despliegue en AWS (EC2 · Ubuntu 24.04)
 
+## Servidor real: Amazon Linux 2023
+
+La guía está escrita para Ubuntu 24.04, pero el servidor desplegado de SmartConnect es una EC2 `t3.micro` con **Amazon Linux 2023**, IP elástica `54.209.115.24` y dominio `54-209-115-24.sslip.io` (<https://54-209-115-24.sslip.io/api/info/>). Los pasos son los mismos salvo estas diferencias:
+
+| Paso | Ubuntu 24.04 (esta guía) | Amazon Linux 2023 (servidor real) |
+| --- | --- | --- |
+| Paquetes | `apt` | `dnf`: `sudo dnf install -y git python3.11 nginx cronie` |
+| Entorno virtual | `python3 -m venv .venv` | `python3.11 -m venv .venv` |
+| Usuario SSH | `ubuntu` | `ec2-user` |
+| `gunicorn.service` | `User=ubuntu`, `Group=ubuntu`, rutas `/home/ubuntu/...` | `User=ec2-user`, `Group=ec2-user`, rutas `/home/ec2-user/smartconnect` en `WorkingDirectory` y `ExecStart` |
+| Sitio nginx | `/etc/nginx/sites-available/` y enlace en `sites-enabled/` | Un solo archivo: `/etc/nginx/conf.d/smartconnect.conf` (no existen `sites-available` ni `sites-enabled`) |
+| certbot | Paquete `certbot` y temporizador de systemd | certbot instalado en un entorno virtual en `/opt/certbot`; renovación con un archivo en `/etc/cron.d/certbot` y `crond` habilitado |
+| IP y dominio | `3.90.1.2` y `3-90-1-2.sslip.io` (ejemplo) | `54.209.115.24` y `54-209-115-24.sslip.io` |
+
+Comandos equivalentes para esas diferencias:
+
+```bash
+# Paquetes y entorno virtual
+sudo dnf install -y git python3.11 nginx cronie
+python3.11 -m venv .venv
+
+# Servicio systemd con ec2-user
+sudo cp ~/smartconnect/despliegue/gunicorn.service /etc/systemd/system/gunicorn.service
+sudo sed -i "s/ubuntu/ec2-user/g" /etc/systemd/system/gunicorn.service
+
+# Sitio nginx
+sudo cp ~/smartconnect/despliegue/nginx-smartconnect.conf /etc/nginx/conf.d/smartconnect.conf
+sudo sed -i "s/3-90-1-2.sslip.io/54-209-115-24.sslip.io/g" /etc/nginx/conf.d/smartconnect.conf
+sudo nginx -t && sudo systemctl enable --now nginx
+
+# certbot en un entorno virtual
+sudo python3.11 -m venv /opt/certbot
+sudo /opt/certbot/bin/pip install --upgrade pip
+sudo /opt/certbot/bin/pip install certbot certbot-nginx
+sudo ln -s /opt/certbot/bin/certbot /usr/bin/certbot
+sudo certbot --nginx -d 54-209-115-24.sslip.io
+
+# Renovación automática con cron
+echo "0 0,12 * * * root /opt/certbot/bin/python -c 'import random, time; time.sleep(random.random() * 3600)' && certbot renew -q" | sudo tee /etc/cron.d/certbot
+sudo systemctl enable --now crond
+```
+
+- Python 3.11 es compatible con Django 5.2.
+- El `.env` del servidor se crea igual que en el paso d) y queda con `chmod 600`, con `DEBUG=False`. La base de datos es SQLite.
+
+
 Despliegue de SmartConnect en una instancia EC2 `t2.micro` o `t3.micro` con:
 
 ```

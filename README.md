@@ -1180,8 +1180,8 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `db_pruebas.sqlite3`, `staticfiles/`,
 ## 18. Entrega
 
 - Repositorio principal: <https://github.com/amaruprog14/smartconnecteva4>. El historial de las entregas anteriores (commits y PR #1 a #20).
-- Hash del commit revisado: pendiente; se agrega después de integrar los PR (`git rev-parse HEAD`).
-- URL base en AWS: pendiente; se completa después del despliegue (sección 21).
+- Hash del commit revisado: indicado en el informe técnico (apartado 12).
+- URL base en AWS: <https://54-209-115-24.sslip.io/api/> (comprobación: <https://54-209-115-24.sslip.io/api/info/>).
 
 ## 19. Configuración y despliegue
 
@@ -1219,6 +1219,13 @@ python manage.py verificar_despliegue    # DEBUG, ALLOWED_HOSTS, base de datos, 
 python manage.py check --deploy          # revisión de seguridad de Django (con el .env del servidor)
 ```
 
-**Despliegue en AWS:** la guía paso a paso para una EC2 Ubuntu 24.04 (`t2.micro` o `t3.micro`) con gunicorn, nginx, dominio gratuito de sslip.io y HTTPS con certbot está en [`despliegue/GUIA_AWS.md`](despliegue/GUIA_AWS.md). La carpeta también trae el servicio systemd ([`gunicorn.service`](despliegue/gunicorn.service)) y el sitio nginx ([`nginx-smartconnect.conf`](despliegue/nginx-smartconnect.conf)).
+**Despliegue en AWS:** la guía paso a paso (`t2.micro` o `t3.micro`) con gunicorn, nginx, dominio gratuito de sslip.io y HTTPS con certbot está en [`despliegue/GUIA_AWS.md`](despliegue/GUIA_AWS.md). La guía está escrita para **Ubuntu 24.04**; su primera sección explica las diferencias con **Amazon Linux 2023**, el sistema del servidor real. La carpeta también trae el servicio systemd ([`gunicorn.service`](despliegue/gunicorn.service)) y el sitio nginx ([`nginx-smartconnect.conf`](despliegue/nginx-smartconnect.conf)).
 
-**URL base en AWS:** pendiente; se completa después del despliegue (por ejemplo `https://3-90-1-2.sslip.io`).
+**Servidor desplegado:**
+
+- EC2 `t3.micro` con **Amazon Linux 2023**.
+- IP elástica `54.209.115.24` y dominio `54-209-115-24.sslip.io`.
+- nginx como proxy inverso, gunicorn como servicio de systemd y certificado de Let's Encrypt emitido con certbot.
+- Base de datos SQLite, `DEBUG=False` y un `.env` propio en el servidor (`chmod 600`), que no se sube al repositorio.
+
+**URL base en AWS:** <https://54-209-115-24.sslip.io/api/> (comprobación: <https://54-209-115-24.sslip.io/api/info/>).
