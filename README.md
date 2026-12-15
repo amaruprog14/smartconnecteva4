@@ -2,11 +2,11 @@
 
 API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.2, Django REST Framework 3.16, Simple JWT y SQLite.
 
-**Equipo:** Amaru Marin y Sebastian Alzao
+**Equipo:** Amaru Marin y Sebastian Alzamora
 
 **Repositorios:**
 - **Principal, para la integración final:** <https://github.com/amaruprog14/smartconnecteva4>. Se creó con una copia del estado de `main` tras el PR #19 del repo anterior, en un solo commit ("Recuperacion Trabajo"). Desde ahí sigue la integración de la Evaluación 4, empezando por las invitaciones QR (PR #1, que viene del PR #20 del repo anterior).
-- **Anterior, con el historial completo:** <https://github.com/amaruprog14/smartconnect>. Tiene todos los commits y los PR #1 a #20 de las entregas 1 y 2 y del inicio de la sumativa 4. El PR #20 se cerró sin merge al pasar al repo nuevo. No se borra.
+- **Anterior, con el historial completo:*. Tiene todos los commits y los PR #1 a #20 de las entregas 1 y 2 y del inicio de la sumativa 4. El PR #20 se cerró sin merge al pasar al repo nuevo.
 
 ## 1. Qué incluye
 
@@ -25,13 +25,12 @@ API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.
 | **Invitación configurable con QR (Evaluación 4)** | `POST /api/invitaciones/`, QR en PNG, revocación, duración por terreno y por invitación con auditoría (`/api/registros-duracion/`) y canje público `POST /api/accesos/invitacion/` de un solo uso, también con canjes simultáneos (sección 11) |
 | ER actualizado | Carpeta [`er/`](er/) y sección 13 |
 | Modelo físico MySQL | [`er/modelo_fisico_mysql.sql`](er/modelo_fisico_mysql.sql), generado desde los modelos con `scripts/generar_ddl_mysql.py`, para MySQL Workbench (sección 13) |
-| Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (185 peticiones) |
 | Configuración y despliegue | Variables de entorno en `.env` ([`.env.example`](.env.example)) y guía de AWS en [`despliegue/`](despliegue/GUIA_AWS.md) (sección 21) |
 
 | Integrante | Responsabilidades |
 | --- | --- |
 | Amaru Marin | Tester |
-| Sebastian Alzao | Programador |
+| Sebastian Alzamora | Programador |
 
 ## 2. Requisitos
 
@@ -210,17 +209,6 @@ La colección tiene 185 peticiones. Todos los listados vienen paginados, así qu
 | 19. Invitaciones: paginación y ordenamiento | Las invitaciones de Diego en páginas de 2 y ordenadas por `vence_en` ascendente y descendente | 200 |
 | 14. Info y errores | `GET /api/info/` sin token, nombre de dos caracteres (400) y ruta inexistente en JSON (404) | 200, 400, 404 |
 
-Las carpetas 1 a 8 dejan los datos como estaban. Los intentos de las carpetas 9, 15, 17 y 18 (5, 5, 6 y 5) quedan registrados: el historial solo crece y no se borra. Las carpetas 17 y 18 crean 3 invitaciones (quedan utilizadas o revocadas) y 3 registros de duración (45, 60 y la vuelta a 30), y dejan TER-001 otra vez en 30 minutos. La colección hace 8 canjes, por debajo del límite de 10 por minuto: si se repite en menos de un minuto, esperar antes de volver a correr las carpetas 17 y 18 (si no, 429).
-
-Si la versión de Apidog no conserva los scripts o las variables al importar, se copian manualmente los tokens y los `id` de las respuestas a las variables del entorno. En los cuerpos JSON, los `id` se envían como números.
-
-**Evidencia de la ejecución:**
-- login y renovación;
-- un 401 y un 403;
-- un intento PERMITIDO y uno DENEGADO, con su motivo;
-- el historial filtrado y paginado;
-- un CRUD completo por integrante;
-- un GET repetido después de reiniciar `runserver`, para demostrar persistencia.
 
 ## 7. Endpoints
 
@@ -249,30 +237,6 @@ Si la versión de Apidog no conserva los scripts o las variables al importar, se
 | `GET /api/registros-duracion/` | Auditoría de los cambios de duración, solo lectura (sección 11) | `terreno` e `invitacion` (ids) | Sí (ver la tabla de paginación y ordenamiento) |
 | `POST /api/accesos/invitacion/` | Canje **público** del QR, sin JWT y limitado por IP (sección 11) | No es un listado | No se pagina |
 
-### Filtros de los listados
-
-Todos los listados aceptan filtros por query param, con las mismas reglas:
-- se aplican **después** del filtro por alcance, así que nunca muestran algo que el usuario no podría ver (Diego en `/api/personas/?nombre=Ana` recibe `[]`);
-- son combinables entre sí;
-- un valor inválido responde **400** con un mensaje que nombra cada campo con error: un id no numérico, un booleano distinto de `true`/`false`, una opción que no existe o un texto vacío;
-- los textos y las opciones no distinguen mayúsculas, salvo `codigo` e `identificador`, que son exactos;
-- se combinan con `page`, `page_size` y `ordering` (sección siguiente): `count` cuenta solo los registros filtrados.
-
-| Listado | Ejemplo |
-| --- | --- |
-| Personas | `/api/personas/?nombre=diego&con_cuenta=true` |
-| Terrenos | `/api/terrenos/?administrador=1&nombre=conjunto` |
-| Viviendas | `/api/viviendas/?terreno=1&identificador=Casa%201` |
-| Participaciones de una vivienda | `/api/viviendas/1/participaciones/?rol=propietario_admin&activa=true` |
-| Puntos de acceso | `/api/puntos-acceso/?terreno=1&activo=false` (solo el Porton de servicio) |
-| Historial de intentos | `/api/intentos-acceso/?terreno=1&resultado=denegado&fecha_desde=2026-11-01` |
-| Trabajadores | `/api/trabajadores-terreno/?terreno=1` |
-| Autorizaciones | `/api/autorizaciones-acceso/?acceso=1&activa=true` |
-| Credenciales | `/api/credenciales/?estado=BLOQUEADA` |
-| Invitaciones | `/api/invitaciones/?estado=vencida&acceso=1` |
-| Registros de duración | `/api/registros-duracion/?terreno=1` |
-
-Los ids de los ejemplos son los de una BD recién sembrada con `seed_demo`: TER-001 = 1, Ana = 1, Casa 1 = 1 y Porton principal = 1.
 
 ### Paginación y ordenamiento
 
@@ -794,32 +758,7 @@ El canje no vuelve a revisar la autorización del solicitante: el derecho a invi
 - **`seed_demo`:** siete invitaciones más e intentos `qr` con fechas fijas de noviembre de 2026, solo en terrenos de la carga masiva (TER-S). Los emiten los cuatro primeros `PROPIETARIO_ADMIN` autorizados en el portón de su terreno. Hay 4 canjes permitidos y un DENEGADO de cada tipo: vencida, revocada, reutilizada, `ACCESO_INCORRECTO` y `CODIGO_DESCONOCIDO`. Ninguno toca TER-001 a TER-003, por eso Ana sigue en 46 intentos y Diego en 31.
 - Los códigos son aleatorios y no se imprimen. Para probar un canje se crea una invitación nueva (`POST /api/invitaciones/`) y se usa el `codigo_qr` de la respuesta.
 
-### Script de canje concurrente
 
-[`scripts/canje_concurrente.py`](scripts/canje_concurrente.py) envía **dos canjes simultáneos del mismo código** contra un servidor real, para demostrar que solo uno entra. Solo necesita Python 3 (usa `urllib`), sin Django ni el entorno virtual.
-
-1. Dejar `runserver` abierto con `seed_demo` cargado.
-2. Crear una invitación como Diego y copiar `id` del acceso y `codigo_qr` de la respuesta. Por ejemplo, en Apidog con la petición 158, o con `POST /api/invitaciones/` y `{"nombre_invitado": "Juan Perez", "acceso": <id del Porton principal>}`.
-3. Ejecutar:
-
-   ```powershell
-   .\.venv\Scripts\python.exe scripts\canje_concurrente.py http://127.0.0.1:8000 "<codigo_qr>" <id del acceso>
-   ```
-
-   Contra AWS, se cambia la URL base por la del servidor.
-
-Los dos hilos esperan en una barrera y salen al mismo tiempo. La salida muestra cada respuesta, y el script **no imprime el código**:
-
-```text
-POST http://127.0.0.1:8000/api/accesos/invitacion/ x2 (acceso 1)
-Canje 1: HTTP 201 en 0.031 s -> {"intento_id": 322, "resultado": "PERMITIDO", "motivo": "INVITACION_VIGENTE", ...}
-Canje 2: HTTP 201 en 0.035 s -> {"intento_id": 323, "resultado": "DENEGADO", "motivo": "INVITACION_UTILIZADA", ...}
-PERMITIDOS: 1 de 2 (lo esperado es 1).
-```
-
-- El script termina con código 0 solo si hubo exactamente un PERMITIDO.
-- Cada canje cuenta para el límite de 10 por minuto.
-- La misma comprobación corre en `manage.py test`, en `accesos/test_canje_concurrente.py`: dos hilos con su propia conexión y una barrera.
 
 ## 12. Historial: `GET /api/intentos-acceso/`
 
@@ -1055,15 +994,6 @@ erDiagram
 | Invitacion ajustada en RegistroDuracion | Invitacion 0..N; Registro 0..1 invitación | `null` cuando lo que cambió es la duración predeterminada del terreno |
 | Usuario cambia RegistroDuracion | Usuario 0..N; Registro exactamente 1 usuario | Auditoría: quién cambió el valor |
 
-Para regenerar las imágenes desde el DOT se necesita Graphviz (`dot`):
-
-```powershell
-dot -Tpng -Gdpi=225 er/diagrama_er_v1.dot -o er/diagrama_er_v1.png
-dot -Tsvg er/diagrama_er_v1.dot -o er/diagrama_er_v1.svg
-.\.venv\Scripts\python.exe er/limpiar_svg.py er/diagrama_er_v1.svg
-```
-
-El último paso quita del SVG las etiquetas transparentes de las relaciones, que solo sirven para distribuir el diagrama.
 
 ### Modelo físico
 
@@ -1184,48 +1114,9 @@ Los 237 tests usan una BD de prueba separada, el archivo `db_pruebas.sqlite3`, q
 - Migración de datos `0006_medios_y_estados`: `APP`→`movil`, `RFID`→`uid` y `SUSPENDIDA`→`BLOQUEADA`, con vuelta atrás.
 - Despliegue: con `DEBUG=False` y `ALLOWED_HOSTS` configurado (y `NUM_PROXIES=1` para el throttle), `/api/info/` responde 200 por HTTPS, una ruta inexistente 404 JSON, una protegida 401, HTTP redirige a HTTPS y un host ajeno recibe 400; `settings.py` lee cada variable del entorno y no arranca sin `SECRET_KEY`; `cargar_demo` exige `SEED_CLAVE_DEMO` en producción; `verificar_despliegue` no muestra secretos.
 
-## 16. Checklist
 
-**Evaluación 4:**
 
-- [x] Invitación configurable con QR: emisión por el administrador o un `PROPIETARIO_ADMIN` autorizado, QR en PNG, revocación, duración por terreno y por invitación con auditoría, y canje público de un solo uso (`UPDATE` condicional, prueba con dos hilos y `scripts/canje_concurrente.py`).
-- [x] Operador de terreno (`OperadorTerreno`) integrado en el alcance: consulta sin modificar; cuenta de demo `olga` en TER-001.
-- [x] Acceso por UID: modelo `Dispositivo` con clave hasheada, `X-Dispositivo-Clave` (401 sin ella o con JWT) y `POST /api/accesos/uid/` con credencial desconocida, inactiva o la regla de siempre.
-- [x] Medios `uid`, `movil` y `qr` (este último por invitación) con migración de datos; `POST /api/accesos/movil/` (alias `POST /api/intentos-acceso/`) con `motivo_descripcion`.
-- [x] Paginación obligatoria en todos los listados (`page`, `page_size` hasta 100) y `?ordering=` con campos declarados, desempate por `id` y orden predeterminado por recurso.
-
-**Clase 4:**
-
-- [x] Comando de semillas `seed_demo`: ~100 registros por tabla maestra, datos ficticios reconocibles, relaciones válidas, determinista e idempotente.
-- [x] Escenarios de prueba: residente autorizado, residente sin permiso para un acceso, trabajador sin vivienda, usuario sin autorización y acceso inactivo.
-- [x] Operación `POST /api/intentos-acceso/`: el servidor calcula persona, fecha, resultado y motivo; responde 201 también para DENEGADO, y 400, 401, 403 y 404 sin guardar nada.
-- [x] Reglas de decisión en una función reutilizable (`decidir_acceso`) que usan la API y las semillas.
-- [x] Historial con alcance por persona y por administrador, filtros, orden y paginación; 403 en el detalle ajeno y 405 al editar o borrar.
-- [x] El historial no se pierde: `PROTECT` y admin de solo lectura.
-- [x] Colección de Apidog con intentos e historial, que comprueba resultado y motivo y no guarda tokens.
-- [x] ER actualizado (DOT, draw.io, PNG y SVG) y README.
-- [x] CREDENCIAL y los campos RFID de INTENTO_ACCESO implementados en el modelo, sin cambiar la API ni los datos de la demo.
-- [x] Pruebas automáticas (`manage.py test`) en verde.
-- [ ] Ejecutar en Apidog las carpetas 9 y 10 sobre `seed_demo` y guardar capturas reales.
-- [ ] Demostrar la persistencia del historial reiniciando `runserver`.
-- [ ] PR revisados por el compañero (sección 18).
-- [ ] Hash final del commit revisado (sección 20).
-- [ ] Cada integrante defiende su aporte y una decisión del flujo.
-
-**Entrega 2** (integrada en `main`): cuatro CRUD, asignación a viviendas, JWT, permisos por alcance, ER, datos y colección.
-
-## 17. Observaciones para la siguiente entrega
-
-- **Invitaciones:** se podría volver a revisar en el canje que el solicitante siga autorizado (hoy solo se revisa al emitir), y también que el punto esté activo al emitir (hoy se puede invitar a un punto inactivo y el canje responde `ACCESO_INACTIVO`). Falta además un lector de QR autenticado como los de uid, si se quiere que el canje deje de ser público.
-- **Estado del dispositivo:** recibir la confirmación del dispositivo físico (`estado_dispositivo`, `contexto_proximidad`) para distinguir "autorizado" de "abrió de verdad".
-- **CRUD de autorizaciones por API:** hoy se gestionan desde Django Admin y por API solo se consultan. Falta definir quién las administra: el staff, el administrador del terreno o el `PROPIETARIO_ADMIN`, para la puerta de su vivienda.
-- Permitir que el propietario administrador cambie el rol o desactive una participación desde la API.
-- Revisar el `CASCADE` de Persona sobre participaciones, trabajos y autorizaciones: con historial, puede convenir desactivar personas en vez de eliminarlas.
-- Evaluar si un recurso fuera del alcance debe responder 404 en vez de 403, para no revelar qué `id` existen.
-- Activar la lista negra de Simple JWT (`token_blacklist`) y la rotación del refresh, para poder cerrar sesión.
-- Despliegue: `SECRET_KEY`, `DEBUG` y la clave de las cuentas de demo ya se leen del entorno (sección 21). Falta ejecutar la guía de AWS y publicar la URL base.
-
-## 18. Ramas y PR
+## 16. Ramas y PR
 
 Trabajamos con una rama por tarea y commits pequeños en español. Cada rama entra a `main` mediante un PR que revisa el compañero antes de integrarlo.
 
@@ -1252,7 +1143,7 @@ Trabajamos con una rama por tarea y commits pequeños en español. Cada rama ent
 
 No se suben `.venv`, `.env`, `db.sqlite3`, `db_pruebas.sqlite3`, `staticfiles/`, `docs/`, contraseñas reales ni `__pycache__`.
 
-## 19. Si algo falla
+## 17. Si algo falla
 
 | Mensaje o síntoma | Cómo resolverlo |
 | --- | --- |
@@ -1286,13 +1177,13 @@ No se suben `.venv`, `.env`, `db.sqlite3`, `db_pruebas.sqlite3`, `staticfiles/`,
 - [Simple JWT](https://django-rest-framework-simplejwt.readthedocs.io/)
 - [Importación de colecciones Postman en Apidog](https://docs.apidog.com/import-from-postman-635043m0)
 
-## 20. Entrega
+## 18. Entrega
 
-- Repositorio principal: <https://github.com/amaruprog14/smartconnecteva4>. El historial de las entregas anteriores (commits y PR #1 a #20) está en <https://github.com/amaruprog14/smartconnect>.
+- Repositorio principal: <https://github.com/amaruprog14/smartconnecteva4>. El historial de las entregas anteriores (commits y PR #1 a #20).
 - Hash del commit revisado: pendiente; se agrega después de integrar los PR (`git rev-parse HEAD`).
 - URL base en AWS: pendiente; se completa después del despliegue (sección 21).
 
-## 21. Configuración y despliegue
+## 19. Configuración y despliegue
 
 La configuración que cambia entre la máquina local y el servidor se lee de **variables de entorno**. `config/settings.py` carga primero el archivo `.env` de la carpeta de `manage.py`, si existe; una variable ya definida en el sistema tiene prioridad sobre el `.env`.
 
